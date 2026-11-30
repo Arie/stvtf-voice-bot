@@ -262,20 +262,20 @@ test("behind a slow post, speakers taking turns add nothing to wait on but what 
   const fetch = fetchOf(
     () => (posts++, new Promise(r => answers.push(() => r({ status: 200, ok: true, text: async () => "" })))),
   );
-  const f = new Forwarder({ url: "u", key: "k", delay: 90, fetch });
+  const f = new Forwarder({ url: "u", key: "k", delay: 90, fetch, now: () => 0 });
   for (let i = 0; i < 5; i++) f.add(speaker, Buffer.from([i]));
   await tick();
   const posting = f.posting;
   const other = { steamid: null, id: "2", name: "b" };
   for (let n = 0; n < 1000; n++) for (let i = 0; i < 5; i++) f.add(n % 2 ? speaker : other, Buffer.from([i]));
   assert.equal(f.posting, posting, "one loop drains them all");
-  assert.equal(f.waiting.length, 100);
-  for (let n = 0; n < 200 && answers.length; n++) {
+  assert.equal(f.waiting.length, 168, "each one's 2500 frames, 30 to a post");
+  for (let n = 0; n < 400 && answers.length; n++) {
     answers.shift()?.();
     await tick();
   }
   await f.flush();
-  assert.equal(posts, 101);
+  assert.equal(posts, 169);
 });
 
 test("an answer that stops it is let go of unread", async () => {
@@ -289,4 +289,52 @@ test("an answer that stops it is let go of unread", async () => {
   f.add(speaker, Buffer.from([1]));
   await f.flush();
   assert.equal(body.cancelled, true);
+});
+
+/** A team talking all at once for `ms`, the clock `c` moving with them. @param {Forwarder} f @param {{ t: number }} c @param {number} ms */
+function teamTalks(f, c, ms) {
+  const team = [...Array(6).keys()].map(n => ({ steamid: null, id: String(n), name: `p${n}` }));
+  for (const end = c.t + ms; c.t < end; c.t += 100)
+    for (const who of team) for (let i = 0; i < 5; i++) f.add(who, Buffer.from([i]));
+}
+
+test("the site away for half a minute, none of a team's voice within the delay is lost", async () => {
+  let away = true;
+  const { posts, fetch } = fake(() => (away ? { status: 503, text: "" } : { status: 200, text: "ok" }));
+  const c = { t: 0 };
+  let again = () => {};
+  const wait = () => new Promise(r => (again = () => r(undefined)));
+  const f = new Forwarder({ url: "u", key: "k", delay: 90, fetch, now: () => c.t, wait });
+  teamTalks(f, c, 1000);
+  await tick();
+  teamTalks(f, c, 29_000);
+  away = false;
+  again();
+  await f.flush();
+  assert.equal(f.sent, 6 * 50 * 30, "every frame of 30 s");
+  assert.equal(posts[1].body.late, 30, "the oldest says how long it waited");
+});
+
+test("the site staying away, what waits is no more than the delay's worth", async () => {
+  const { fetch } = fake(() => ({ status: 503, text: "" }));
+  const c = { t: 0 };
+  const f = new Forwarder({ url: "u", key: "k", delay: 10, fetch, now: () => c.t, wait: () => new Promise(() => {}) });
+  teamTalks(f, c, 1000);
+  await tick();
+  teamTalks(f, c, 59_000);
+  const frames = f.waiting.reduce((n, w) => n + w.frames.length, 0);
+  assert.ok(frames <= 6 * 50 * 10.2 && frames >= 6 * 50 * 9.8, `${frames} frames wait`);
+  assert.ok(c.t - f.waiting[0].at <= 10_100);
+});
+
+test("however long the delay, what waits has a limit, and the oldest goes first", async () => {
+  const { fetch } = fake(() => ({ status: 503, text: "" }));
+  const c = { t: 0 };
+  const f = new Forwarder({ url: "u", key: "k", delay: 300, fetch, now: () => c.t, wait: () => new Promise(() => {}) });
+  teamTalks(f, c, 1000);
+  await tick();
+  teamTalks(f, c, 199_000);
+  const frames = f.waiting.reduce((n, w) => n + w.frames.length, 0);
+  assert.ok(frames <= 30_000 && frames > 29_000, `${frames} frames wait`);
+  assert.ok(c.t - (f.waiting.at(-1)?.until ?? 0) <= 100, "the newest is kept");
 });

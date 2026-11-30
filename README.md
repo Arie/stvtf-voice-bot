@@ -24,7 +24,8 @@ chat. While it is there, this goes to the stv.tf the match is on:
 
 While stv.tf is away or restarting, or the match's stream is not there yet, a post goes again each
 second, saying how long it has waited, so it still comes out at its moment. What has waited longer
-than the delay (5 s at least) is dropped.
+than the delay (5 s at least) is dropped, and the oldest of more than 10 minutes of speech
+waiting in one channel.
 
 Of this the bot keeps nothing. With `STVTF_STATE` it keeps which Discord channels it is in (server,
 channel, the match's link with its invite, the delay) until it leaves them. It leaves when told
