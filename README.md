@@ -46,7 +46,8 @@ not what was said, nor who or where.
 Voice only comes into a match with its invite: stv.tf gives the `/stv join` command to whoever
 started the match and to casters (the match's or room's page, the 🔊 list), to paste here or to
 pass on to a team. Anyone in the voice channel may run it. One channel per server (a second bot
-account for two teams in one server).
+account for two teams in one server, run with `STVTF_MUMBLE=0`: two that both do Mumble post
+each Mumble channel's voice twice).
 
 ## Running
 
@@ -67,6 +68,7 @@ DISCORD_TOKEN=… STVTF_VOICE_KEY=… STVTF_HOSTS=your.host npm start
 | `STVTF_STATE` | a file to keep the Discord channels it is in, to go back into them when it starts; without, it goes back into none |
 | `SENTRY_DSN` | where errors are told (a Sentry project); without, nowhere. `SENTRY_RELEASE` and `SENTRY_ENVIRONMENT` say which version and where |
 | `STVTF_MUMBLE_CERTS` | the certificates it signs in to Mumble servers by: base64 of the certificates and then their keys (PEM), in the same order; without, it signs in by none |
+| `STVTF_MUMBLE` | `0` keeps it out of Mumble: for every bot but one, as each bot with Mumble on joins every channel stv.tf wants |
 | `STVTF_MUMBLE_ANYWHERE` | `1` lets it join a Mumble server on this machine or its network: for trying out, and at a LAN. stv.tf refuses such servers too, until it is started with the same setting |
 
 Node 26 or later. Without the token, the key or the hosts, or with a token Discord refuses, it

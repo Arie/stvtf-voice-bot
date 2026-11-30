@@ -9,6 +9,7 @@ test("the hosts as said; a Mumble server anywhere only when said so", () => {
     hosts: ["stv.example", "na.stv.example"],
     key: "k",
     token: "t",
+    mumble: true,
     anywhere: false,
     state: null,
     certs: [],
@@ -38,4 +39,9 @@ test("a host is a name, with a port or http:// at most", () => {
   ]);
   for (const bad of ["stv.example/path", "ftp://stv.example", "user@stv.example", "http://"])
     assert.throws(() => config({ ...env, STVTF_HOSTS: bad }), /STVTF_HOSTS/, bad);
+});
+
+test("Mumble is on unless said otherwise", () => {
+  assert.equal(config({ ...env, STVTF_MUMBLE: "0" }).mumble, false);
+  assert.equal(config({ ...env, STVTF_MUMBLE: "1" }).mumble, true);
 });

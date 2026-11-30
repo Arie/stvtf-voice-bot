@@ -1,16 +1,19 @@
 // The bot's settings, from its environment: DISCORD_TOKEN; STVTF_VOICE_KEY (the key stv.tf
 // accepts voice with); STVTF_HOSTS (the stv.tf hosts voice and the key may go to, comma separated;
 // required, so the key goes to no site its operator did not name; over https, or plain http to
-// one named with `http://`, as at a LAN); STVTF_MUMBLE_ANYWHERE=1 (a
+// one named with `http://`, as at a LAN); STVTF_MUMBLE=0 (it joins no Mumble channels: for a second
+// bot, as only one may answer what stv.tf wants in Mumble); STVTF_MUMBLE_ANYWHERE=1 (a
 // Mumble server may be on this machine or its network: for testing, and at a LAN); STVTF_STATE (a
 // file that lists the Discord channels the bot is in, so it rejoins them after a restart; without
 // it, it rejoins none); STVTF_MUMBLE_CERTS (its Mumble certificates, see src/mumble/certs.mjs).
 import { identitiesOf } from "./mumble/certs.mjs";
 import { isHost } from "./stvtf/match.mjs";
 
+/** @typedef {{ hosts: string[]; key: string; token: string; mumble: boolean; anywhere: boolean; state: string | null; certs: import("./mumble/certs.mjs").Identity[] }} Settings */
+
 /**
  * @param {Record<string, string | undefined>} env
- * @returns {{ hosts: string[]; key: string; token: string; anywhere: boolean; state: string | null; certs: import("./mumble/certs.mjs").Identity[] }}
+ * @returns {Settings}
  * @throws {Error} Saying what is missing or invalid.
  */
 export function config(env) {
@@ -30,5 +33,13 @@ export function config(env) {
   } catch (e) {
     throw new Error(`STVTF_MUMBLE_CERTS: ${/** @type {Error} */ (e).message}`, { cause: e });
   }
-  return { hosts, key, token, anywhere: env.STVTF_MUMBLE_ANYWHERE === "1", state: env.STVTF_STATE || null, certs };
+  return {
+    hosts,
+    key,
+    token,
+    mumble: env.STVTF_MUMBLE !== "0",
+    anywhere: env.STVTF_MUMBLE_ANYWHERE === "1",
+    state: env.STVTF_STATE || null,
+    certs,
+  };
 }

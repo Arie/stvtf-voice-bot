@@ -5,8 +5,8 @@ import { config } from "./config.mjs";
 import { fault, told } from "./fault.mjs";
 import { startDiscord } from "./discord/bot.mjs";
 import { startMumble } from "./mumble/bot.mjs";
-import { Identities } from "./mumble/certs.mjs";
 import { stopOnSignal } from "./shutdown.mjs";
+import { start } from "./start.mjs";
 
 // How long leaving Discord and Mumble may take in total before the process exits.
 const GOODBYE_MS = 5000;
@@ -18,18 +18,10 @@ try {
   console.error(`stvtf-voice-bot: ${/** @type {Error} */ (e).message}`);
   process.exit(2);
 }
-const { hosts, key, token, anywhere, state, certs } = settings;
 
-const discord = startDiscord({
-  hosts,
-  key,
-  token,
-  state,
-  onLoginFailed: e => {
-    fault("Discord login", e);
-    void told(2000).then(() => process.exit(1));
-  },
+const bot = start(settings, { discord: startDiscord, mumble: startMumble }, e => {
+  fault("Discord login", e);
+  void told(2000).then(() => process.exit(1));
 });
-const mumble = startMumble({ hosts, key, anywhere, identities: new Identities(certs) });
 
-stopOnSignal({ stop: () => Promise.all([mumble.stop("restarting"), discord.stop("restarting")]), ms: GOODBYE_MS });
+stopOnSignal({ stop: () => bot.stop("restarting"), ms: GOODBYE_MS });
