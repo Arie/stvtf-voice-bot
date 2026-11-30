@@ -2,11 +2,11 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { config } from "../src/config.mjs";
 
-const env = { DISCORD_TOKEN: "t", STVTF_VOICE_KEY: "k" };
+const env = { DISCORD_TOKEN: "t", STVTF_VOICE_KEY: "k", STVTF_HOSTS: "stv.example,na.stv.example" };
 
-test("the four regions unless said otherwise; a Mumble server anywhere only when said so", () => {
+test("the hosts as said; a Mumble server anywhere only when said so", () => {
   assert.deepEqual(config(env), {
-    hosts: ["stv.tf", "na.stv.tf", "au.stv.tf", "sea.stv.tf"],
+    hosts: ["stv.example", "na.stv.example"],
     key: "k",
     token: "t",
     anywhere: false,
@@ -23,6 +23,10 @@ test("hosts with nothing between their commas are no hosts", () => {
 });
 
 test("no token or key is no bot", () => {
-  assert.throws(() => config({ DISCORD_TOKEN: "t" }), /STVTF_VOICE_KEY/);
-  assert.throws(() => config({ STVTF_VOICE_KEY: "k" }), /DISCORD_TOKEN/);
+  assert.throws(() => config({ ...env, STVTF_VOICE_KEY: undefined }), /STVTF_VOICE_KEY/);
+  assert.throws(() => config({ ...env, DISCORD_TOKEN: undefined }), /DISCORD_TOKEN/);
+});
+
+test("no hosts is no bot: the key goes nowhere it was not sent", () => {
+  assert.throws(() => config({ ...env, STVTF_HOSTS: undefined }), /STVTF_HOSTS/);
 });

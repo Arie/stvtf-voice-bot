@@ -51,8 +51,8 @@ account for two teams in one server).
 ## Running
 
 It is one half of a pair: it only talks to stv.tf servers
-([stvtf-web](https://github.com/Arie/stvtf-web)) started with the same `STVTF_VOICE_KEY`. The one
-at stv.tf is the author's; to run your own, run stvtf-web too and name it in `STVTF_HOSTS`.
+([stvtf-web](https://github.com/Arie/stvtf-web)) started with the same `STVTF_VOICE_KEY`, named in
+`STVTF_HOSTS`. The one at stv.tf is the author's; to run your own, run stvtf-web too.
 
 ```
 npm ci
@@ -63,14 +63,14 @@ DISCORD_TOKEN=… STVTF_VOICE_KEY=… STVTF_HOSTS=your.host npm start
 |---|---|
 | `DISCORD_TOKEN` | the bot's token, from its Discord application; required |
 | `STVTF_VOICE_KEY` | the key the stv.tf servers were started with; required |
-| `STVTF_HOSTS` | the only hosts voice is ever posted to, comma separated (default `stv.tf,na.stv.tf,au.stv.tf,sea.stv.tf`; `localhost:8080` for a local one, over plain http). The first is where people link Steam and where the bot asks who they are, for matches on any of them: only it needs the Discord application; all share the voice key |
+| `STVTF_HOSTS` | the only hosts voice and the key are ever sent to, comma separated; required (`localhost:8080` for a local one, over plain http). The first is where people link Steam and where the bot asks who they are, for matches on any of them: only it needs the Discord application; all share the voice key |
 | `STVTF_STATE` | a file to keep the Discord channels it is in, to go back into them when it starts; without, it goes back into none |
 | `SENTRY_DSN` | where errors are told (a Sentry project); without, nowhere. `SENTRY_RELEASE` and `SENTRY_ENVIRONMENT` say which version and where |
 | `STVTF_MUMBLE_CERTS` | the certificates it signs in to Mumble servers by: base64 of the certificates and then their keys (PEM), in the same order; without, it signs in by none |
 | `STVTF_MUMBLE_ANYWHERE` | `1` lets it join a Mumble server on this machine or its network: for trying out, and at a LAN. stv.tf refuses such servers too, until it is started with the same setting |
 
-Node 26 or later. Without the token or the key, or with a token Discord refuses, it says so and
-exits. Stopped (`SIGINT`, `SIGTERM`), it leaves its channels, posts what it still holds, and exits
+Node 26 or later. Without the token, the key or the hosts, or with a token Discord refuses, it
+says so and exits. Stopped (`SIGINT`, `SIGTERM`), it leaves its channels, posts what it still holds, and exits
 within 5 s. In Discord the bot is invited with the `bot` and `applications.commands` scopes and
 the View Channels, Connect, Send Messages and Change Nickname permissions; it uses no privileged
 intents. `npm test` runs the tests, none of which need Discord or a Mumble server.

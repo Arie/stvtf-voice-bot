@@ -1,12 +1,10 @@
 // The bot's settings, from its environment: DISCORD_TOKEN; STVTF_VOICE_KEY (the key stv.tf
-// accepts voice with); STVTF_HOSTS (the stv.tf hosts voice may go to, comma separated; default the
-// four regions); STVTF_MUMBLE_ANYWHERE=1 (a Mumble server may be on this machine or its network:
-// for testing, and at a LAN); STVTF_STATE (a file that lists the Discord channels the bot is in,
-// so it rejoins them after a restart; without it, it rejoins none); STVTF_MUMBLE_CERTS (its Mumble
-// certificates, see src/mumble/certs.mjs).
+// accepts voice with); STVTF_HOSTS (the stv.tf hosts voice and the key may go to, comma separated;
+// required, so the key goes to no site its operator did not name); STVTF_MUMBLE_ANYWHERE=1 (a
+// Mumble server may be on this machine or its network: for testing, and at a LAN); STVTF_STATE (a
+// file that lists the Discord channels the bot is in, so it rejoins them after a restart; without
+// it, it rejoins none); STVTF_MUMBLE_CERTS (its Mumble certificates, see src/mumble/certs.mjs).
 import { identitiesOf } from "./mumble/certs.mjs";
-
-const HOSTS = "stv.tf,na.stv.tf,au.stv.tf,sea.stv.tf";
 
 /**
  * @param {Record<string, string | undefined>} env
@@ -17,7 +15,7 @@ export function config(env) {
   const key = env.STVTF_VOICE_KEY ?? "";
   const token = env.DISCORD_TOKEN ?? "";
   if (!token || !key) throw new Error("set DISCORD_TOKEN and STVTF_VOICE_KEY");
-  const hosts = (env.STVTF_HOSTS ?? HOSTS)
+  const hosts = (env.STVTF_HOSTS ?? "")
     .split(",")
     .map(h => h.trim())
     .filter(Boolean);

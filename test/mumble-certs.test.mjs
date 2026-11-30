@@ -15,14 +15,18 @@ test("a bundle is its certificates, each with its key and the name it signs in b
     ["stv.tf", "stv.tf-2"],
   );
   assert.ok(all.every(i => i.cert.includes("BEGIN CERTIFICATE") && i.key.includes("PRIVATE KEY")));
-  assert.equal(config({ DISCORD_TOKEN: "t", STVTF_VOICE_KEY: "k", STVTF_MUMBLE_CERTS: bundle }).certs.length, 2);
+  assert.equal(
+    config({ DISCORD_TOKEN: "t", STVTF_VOICE_KEY: "k", STVTF_HOSTS: "stv.example", STVTF_MUMBLE_CERTS: bundle }).certs
+      .length,
+    2,
+  );
 });
 
 test("keys that are not the certificates', or too few of them, are no bundle", () => {
   assert.throws(() => identitiesOf(crossed), /key 1 is not certificate 1's/);
   assert.throws(() => identitiesOf(Buffer.from("nothing").toString("base64")), /one at least/);
   assert.throws(
-    () => config({ DISCORD_TOKEN: "t", STVTF_VOICE_KEY: "k", STVTF_MUMBLE_CERTS: crossed }),
+    () => config({ DISCORD_TOKEN: "t", STVTF_VOICE_KEY: "k", STVTF_HOSTS: "stv.example", STVTF_MUMBLE_CERTS: crossed }),
     /STVTF_MUMBLE_CERTS/,
   );
 });
