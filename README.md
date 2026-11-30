@@ -24,17 +24,28 @@ chat. While it is there, this goes to the stv.tf the match is on:
 
 While stv.tf is away or restarting, or the match's stream is not there yet, a post goes again each
 second, saying how long it has waited, so it still comes out at its moment, and under the same
-`id`, for stv.tf to tell a post it already took. What has waited longer
-than the delay (5 s at least) is dropped, and the oldest of more than 10 minutes of speech
-waiting in one channel.
+`id`, for stv.tf to tell a post it already took. What has waited longer than the delay (5 s at
+least) is dropped, and the oldest of more than 10 minutes of speech waiting in one channel.
 
-Of this the bot keeps nothing. With `STVTF_STATE` it keeps which Discord channels it is in (server,
-channel, the match's link with its invite, the delay) until it leaves them. It leaves when told
-to, when it is moved, when the match ends or its invite is refused; in Discord also when the
-channel is empty. A Discord voice connection that drops has 5 s to come back.
+The bot keeps no voice. This it does keep:
+
+- **Its log** (what it prints; whoever runs it decides how long that is kept): the names of the
+  Discord servers and voice channels and the Mumble servers and channels it is in, the matches'
+  pages, how many are in a Mumble channel, what stv.tf answers, and the display name of whoever
+  sent it away (`/stv leave by …`).
+- **With `STVTF_STATE`**: which Discord channels it is in (server, channel, the match's link with
+  its invite, the delay), until it leaves them.
+- **With `STVTF_MUMBLE_STATE`**: which Mumble channels it was sent out of or could not join (the
+  stv.tf host, the match's id and which of its channels), until they are asked for anew or the
+  match is over.
+
+It leaves when told to, when it is moved, when the match ends or its invite is refused; in Discord
+also when the channel is empty. A Discord voice connection that drops has 5 s to come back.
 
 What goes wrong in the bot is told to Sentry when `SENTRY_DSN` is set: the error and its stack,
-not what was said, nor who or where.
+the name of the machine it runs on, the addresses of its last requests to stv.tf (they name
+matches; what follows a `?` is left out), and when a `/stv` command went wrong the Discord id of
+whoever gave it. Not what was said, nor what the bot prints.
 
 ## Commands
 
