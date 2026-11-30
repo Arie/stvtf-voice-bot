@@ -1,11 +1,14 @@
 // The Mumble channels stv.tf wants the bot in. They are requested on a match's page there, by
 // whoever may manage its voice. The bot long-polls stv.tf (`GET /voice/mumble`), which answers
 // the moment something changes, so a channel is joined as soon as it is requested. The bot
-// reports each channel's status (`POST <page>voice-status`), for the page to show.
+// reports each channel's status (`POST <page>voice-status`), for the page to show. A channel it
+// was sent out of or could not join is not joined again until it is requested anew, also after
+// the bot is started again (`Ended`).
 import { setTimeout as sleep } from "node:timers/promises";
 import { discard } from "../http.mjs";
 import { logOf } from "../log.mjs";
 import { STATE, postStatus } from "../stvtf/status.mjs";
+import { Ended, markOf } from "./ended.mjs";
 import { channelOf, isJob } from "./job.mjs";
 
 /** @typedef {import("./job.mjs").Job} Job */
@@ -33,11 +36,13 @@ export class JobPoller {
   /**
    * @param {{
    *   origin: string; key: string; fetch?: typeof fetch; print?: (line: string) => void;
-   *   start: (job: Job, onStatus: import("./session.mjs").OnStatus) => Session | null;
-   * }} o `start` joins a channel (or reports why not, and returns null).
+   *   start: (job: Job, onStatus: import("./session.mjs").OnStatus) => Session | null; ended?: Ended;
+   * }} o `start` joins a channel (or reports why not, and returns null). `ended`: the channels
+   *   it stays out of; without, they are forgotten when the bot stops.
    */
   constructor(o) {
     this.o = { fetch, ...o };
+    this.ended = o.ended ?? new Ended(null);
     /** How stv.tf answers: logged when it changes. */
     this.log = logOf(`${o.origin}/voice/mumble`, o.print);
     this.version = 0;
@@ -64,16 +69,23 @@ export class JobPoller {
       if (now && connectionKeyOf(now) === had.connectionKey) continue;
       this.#leave(key, had, now ? "moved" : "disconnected");
     }
+    this.ended.keep(this.#endedId(), new Map(jobs.map(j => [this.#endedId(j), markOf(connectionKeyOf(j))])));
     for (const job of jobs) {
       const had = this.sessions.get(keyOf(job));
-      if (!had) this.#startJob(job);
-      else {
+      if (!had) {
+        if (!this.ended.has(this.#endedId(job), markOf(connectionKeyOf(job)))) this.#startJob(job);
+      } else {
         had.job.delay = job.delay;
         if (had.session) had.session.delay = job.delay;
       }
     }
     await Promise.all(this.statusPosts.splice(0));
     return true;
+  }
+
+  /** What a job is in `ended`: this stv.tf, and which of its channels wanted. Without a job, what all of this stv.tf's start with. @param {Job} [j] */
+  #endedId(j) {
+    return `${this.o.origin} ${j ? keyOf(j) : ""}`;
   }
 
   /** What stv.tf wants, or null when it does not answer (or not as it should). @returns {Promise<Job[] | null>} */
@@ -111,14 +123,18 @@ export class JobPoller {
 
   /** Joins a job's channel, once the previous session for the same match and slot has closed. @param {Job} job */
   #startJob(job) {
+    const connectionMark = markOf(connectionKeyOf(job));
     /** @type {import("./session.mjs").OnStatus} */
-    const onStatus = (state, text, people) =>
-      void this.statusPosts.push(
+    const onStatus = (state, text, people) => {
+      // Out for good, until it is asked in anew.
+      if (state === STATE.left || state === STATE.failed) this.ended.add(this.#endedId(job), connectionMark);
+      this.statusPosts.push(
         postStatus(
           { page: job.page, key: this.o.key, invite: job.invite, fetch: this.o.fetch },
           { kind: "mumble", state, status: text, people, asked: job.asked, job: job.slot, channel: channelOf(job) },
         ),
       );
+    };
     /** @type {Entry} */
     const entry = { connectionKey: connectionKeyOf(job), job, session: null, left: false, ready: Promise.resolve() };
     const start = () => {

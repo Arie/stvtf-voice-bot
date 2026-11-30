@@ -34,6 +34,9 @@ env:
     STVTF_HOSTS: stv.tf,na.stv.tf,au.stv.tf,sea.stv.tf
     # The file listing the Discord channels the bot is in, so it rejoins them after a restart.
     STVTF_STATE: /data/discord.json
+    # The file listing the Mumble channels the bot was sent out of or could not join, so it stays
+    # out of them after a restart.
+    STVTF_MUMBLE_STATE: /data/mumble.json
     # Errors are reported to Sentry (SENTRY_DSN), with KAMAL_VERSION as the release.
     SENTRY_ENVIRONMENT: production
   secret:

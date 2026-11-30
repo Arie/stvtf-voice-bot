@@ -12,10 +12,12 @@ test("the hosts as said; a Mumble server anywhere only when said so", () => {
     mumble: true,
     anywhere: false,
     state: null,
+    mumbleState: null,
     certs: [],
   });
   assert.equal(config({ ...env, STVTF_MUMBLE_ANYWHERE: "1" }).anywhere, true);
   assert.equal(config({ ...env, STVTF_STATE: "/data/discord.json" }).state, "/data/discord.json");
+  assert.equal(config({ ...env, STVTF_MUMBLE_STATE: "/data/mumble.json" }).mumbleState, "/data/mumble.json");
 });
 
 test("hosts with nothing between their commas are no hosts", () => {

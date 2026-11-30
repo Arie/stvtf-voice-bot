@@ -1,5 +1,9 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
+import { mkdtempSync, readFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { Ended } from "../src/mumble/ended.mjs";
 import { JobPoller } from "../src/mumble/poller.mjs";
 import { fetchOf, tick, unread, until } from "./stand.mjs";
 
@@ -317,4 +321,59 @@ test("one that throws as it starts is told as failed", async () => {
     w.told.map(t => [t.state, t.status]),
     [["failed", "Could not join"]],
   );
+});
+
+test("started again, it stays out of a channel it was sent out of or could not join, until asked in anew", async () => {
+  const path = join(mkdtempSync(join(tmpdir(), "stvtf-ended-")), "mumble.json");
+  const w = world();
+  w.wanted = [job({ job: 1, channel: "Red" }), job({ job: 2, channel: "Blu" }), job({ job: 3, channel: "Gone" })];
+  const start = w.start;
+  w.start = (j, onStatus) => {
+    if (j.channel !== "Gone") return start(j, onStatus);
+    onStatus("failed", 'Could not join: no channel "Gone"');
+    return null;
+  };
+  const first = new JobPoller({
+    origin: "https://stv.tf",
+    key: "k",
+    fetch: w.fetch,
+    start: w.start,
+    ended: new Ended(path),
+  });
+  await first.poll();
+  w.started[0].onStatus("left", "Left: removed: kicked", []);
+  await first.stop("restarting");
+  assert.ok(!readFileSync(path, "utf8").includes("pw"), "no password in the file");
+
+  w.started.length = 0;
+  const poller = () =>
+    new JobPoller({ origin: "https://stv.tf", key: "k", fetch: w.fetch, start: w.start, ended: new Ended(path) });
+  await poller().poll();
+  assert.deepEqual(
+    w.started.map(s => s.job.channel),
+    ["Blu"],
+    "the one it left only to restart",
+  );
+
+  // The same match on another stv.tf is another channel wanted.
+  w.started.length = 0;
+  w.wanted = [job({ job: 1, channel: "Red" })];
+  const other = new JobPoller({
+    origin: "https://na.stv.tf",
+    key: "k",
+    fetch: w.fetch,
+    start: w.start,
+    ended: new Ended(path),
+  });
+  await other.poll();
+  assert.equal(w.started.length, 1);
+
+  w.started.length = 0;
+  w.wanted = [job({ job: 1, channel: "Red", asked: 2 }), job({ job: 2, channel: "Blu" })];
+  await poller().poll();
+  assert.deepEqual(
+    w.started.map(s => s.job.channel),
+    ["Red", "Blu"],
+  );
+  assert.equal(new Ended(path).size, 0, "what is no longer wanted, or was asked anew, is forgotten");
 });

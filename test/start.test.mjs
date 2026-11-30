@@ -11,7 +11,17 @@ function started(over) {
     { stop: async (/** @type {string} */ why) => void did.push(`${name} stopped: ${why}`) }
   );
   const bot = start(
-    { hosts: ["stv.example"], key: "k", token: "t", mumble: true, anywhere: false, state: null, certs: [], ...over },
+    {
+      hosts: ["stv.example"],
+      key: "k",
+      token: "t",
+      mumble: true,
+      anywhere: false,
+      state: null,
+      mumbleState: null,
+      certs: [],
+      ...over,
+    },
     { discord: part("discord"), mumble: part("mumble") },
     () => {},
   );

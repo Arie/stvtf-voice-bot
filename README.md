@@ -66,6 +66,7 @@ DISCORD_TOKEN=… STVTF_VOICE_KEY=… STVTF_HOSTS=your.host npm start
 | `STVTF_VOICE_KEY` | the key the stv.tf servers were started with; required |
 | `STVTF_HOSTS` | the only hosts voice and the key are ever sent to, comma separated; required. Over https; plain http only to one named with it (`http://192.168.1.10:8080`, at a LAN) and to `localhost`. The first is where people link Steam and where the bot asks who they are, for matches on any of them: only it needs the Discord application; all share the voice key |
 | `STVTF_STATE` | a file to keep the Discord channels it is in, to go back into them when it starts; without, it goes back into none |
+| `STVTF_MUMBLE_STATE` | a file to keep the Mumble channels it was kicked or moved out of or could not join, to stay out of them when it starts; without, it goes back into those too |
 | `SENTRY_DSN` | where errors are told (a Sentry project); without, nowhere. `SENTRY_RELEASE` and `SENTRY_ENVIRONMENT` say which version and where |
 | `STVTF_MUMBLE_CERTS` | the certificates it signs in to Mumble servers by: base64 of the certificates and then their keys (PEM), in the same order; without, it signs in by none |
 | `STVTF_MUMBLE` | `0` keeps it out of Mumble: for every bot but one, as each bot with Mumble on joins every channel stv.tf wants |
@@ -102,7 +103,8 @@ on players on the match's page. Whatever length of packet they send (10 to 60 ms
 into 20 ms without decoding. The server must be out on the internet, unless
 `STVTF_MUMBLE_ANYWHERE` is set. When the connection is lost (the server restarts, the network
 fails) the bot joins again: after 2 s, then longer each time, for some 8 minutes. Kicked or
-moved, it stays out until it is asked in again on the page.
+moved, it stays out until it is asked in again on the page; also after a restart, with
+`STVTF_MUMBLE_STATE`.
 
 ## At a LAN
 
@@ -137,4 +139,5 @@ A deploy takes the bot out of its voice channels for some seconds, and what is s
 not heard. It goes back into each when it starts. Discord's are kept in `STVTF_STATE`
 (`/data/discord.json`, on the `stvtf-voice-bot` volume): it says nothing there and keeps its name,
 and forgets one it cannot go back into. Mumble's are asked of stv.tf: it says there that it
-leaves and, back, that it records.
+leaves and, back, that it records. Those it was kicked or moved out of, or could not join, are
+kept in `STVTF_MUMBLE_STATE` (`/data/mumble.json`): it stays out of them until asked in anew.

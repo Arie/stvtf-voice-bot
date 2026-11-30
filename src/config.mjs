@@ -5,11 +5,13 @@
 // bot, as only one may answer what stv.tf wants in Mumble); STVTF_MUMBLE_ANYWHERE=1 (a
 // Mumble server may be on this machine or its network: for testing, and at a LAN); STVTF_STATE (a
 // file that lists the Discord channels the bot is in, so it rejoins them after a restart; without
-// it, it rejoins none); STVTF_MUMBLE_CERTS (its Mumble certificates, see src/mumble/certs.mjs).
+// it, it rejoins none); STVTF_MUMBLE_STATE (a file that lists the Mumble channels it was sent out
+// of or could not join, so it stays out of them after a restart; without it, it rejoins them);
+// STVTF_MUMBLE_CERTS (its Mumble certificates, see src/mumble/certs.mjs).
 import { identitiesOf } from "./mumble/certs.mjs";
 import { isHost } from "./stvtf/match.mjs";
 
-/** @typedef {{ hosts: string[]; key: string; token: string | null; mumble: boolean; anywhere: boolean; state: string | null; certs: import("./mumble/certs.mjs").Identity[] }} Settings */
+/** @typedef {{ hosts: string[]; key: string; token: string | null; mumble: boolean; anywhere: boolean; state: string | null; mumbleState: string | null; certs: import("./mumble/certs.mjs").Identity[] }} Settings */
 
 /**
  * @param {Record<string, string | undefined>} env
@@ -42,6 +44,7 @@ export function config(env) {
     mumble,
     anywhere: env.STVTF_MUMBLE_ANYWHERE === "1",
     state: env.STVTF_STATE || null,
+    mumbleState: env.STVTF_MUMBLE_STATE || null,
     certs,
   };
 }
