@@ -10,11 +10,12 @@ const POST_MS = 3000;
 export const REFUSED = { 404: "match ended", 401: "key refused", 403: "invite expired" };
 
 /**
- * The bot's state in a channel, which the page acts on: in it, could not join, or left again.
+ * The bot's state in a channel, which the page acts on: in it, could not join, left again, or on
+ * its way back in after a lost connection (stv.tf knows that one by the status `connecting`).
  * `status` is text for display only: which channel and how many are there, why it could not
  * join, or why it left.
  */
-export const STATE = /** @type {const} */ ({ in: "in", failed: "failed", left: "left" });
+export const STATE = /** @type {const} */ ({ in: "in", failed: "failed", left: "left", connecting: "connecting" });
 /** @typedef {(typeof STATE)[keyof typeof STATE]} State */
 
 /**

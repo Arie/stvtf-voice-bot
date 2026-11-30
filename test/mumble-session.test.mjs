@@ -59,6 +59,7 @@ function session(over = {}, options = {}) {
     key: "k",
     lookup: lookupOf(["93.184.216.34"]),
     pause: async () => {},
+    wait: async () => {},
     print: line => void logged.push(line),
     connect: () => {
       const server = fake();
@@ -223,4 +224,85 @@ test("what stv.tf is told says where the bot is: in, out again, or never in", as
   const never = session({}, { lookup: lookupOf(["10.0.0.1"]) });
   await until(() => never.states.length);
   assert.deepEqual(never.states, ["failed"]);
+});
+
+test("a connection lost is joined again and its voice goes on; kicked, it stays out", async () => {
+  const w = await joined();
+  w.server().socket?.destroy();
+  await until(() => w.servers.length === 2);
+  assert.deepEqual(w.states, ["in", "connecting"]);
+  welcomeIn(w.server());
+  await until(() => w.states.length === 3);
+  assert.deepEqual([w.states.at(-1), w.statuses.at(-1)], ["in", "Team Comms · 1"]);
+  talk(w.server(), 5);
+  await until(() => w.posts.length);
+  assert.equal(w.posts.flatMap(p => p.frames).length, 5);
+  w.server().send("UserRemove", { session: 2, reason: "kicked" });
+  await until(() => w.states.length === 4);
+  for (let n = 0; n < 10; n++) await tick();
+  assert.equal(w.states.at(-1), "left");
+  assert.equal(w.servers.length, 2, "not back where it was sent out");
+});
+
+test("a server that stays away is tried a number of times, then said to have failed", async () => {
+  /** @type {number[]} */
+  const waits = [];
+  const w = session({}, { wait: async ms => void waits.push(ms) });
+  await until(() => w.servers.length);
+  welcomeIn(w.server());
+  await until(() => w.statuses.length);
+  for (let n = 1; w.states.at(-1) !== "failed"; n++) {
+    assert.ok(n < 100, "it gives up");
+    await until(() => w.servers.length === n || w.states.at(-1) === "failed");
+    w.server().socket?.destroy();
+  }
+  assert.deepEqual(w.states, ["in", "connecting", "failed"]);
+  assert.match(w.statuses.at(-1) ?? "", /^Could not join: connection /);
+  assert.deepEqual(waits.slice(0, 6), [2000, 4000, 8000, 16000, 30000, 30000]);
+  assert.equal(waits.length, w.servers.length - 1);
+});
+
+test("a server that refuses it when it comes back is not tried again", async () => {
+  const w = await joined();
+  w.server().socket?.destroy();
+  await until(() => w.servers.length === 2);
+  w.server().send("Reject", { type: 4, reason: "Wrong server password" });
+  await until(() => w.states.at(-1) === "failed");
+  for (let n = 0; n < 10; n++) await tick();
+  assert.equal(w.servers.length, 2);
+});
+
+test("told to leave while it waits to join again, it leaves at once and joins no more", async () => {
+  const w = session({}, { wait: (ms, signal) => new Promise(r => signal.addEventListener("abort", () => r())) });
+  await until(() => w.servers.length);
+  welcomeIn(w.server());
+  await until(() => w.statuses.length);
+  w.server().socket?.destroy();
+  await until(() => w.states.at(-1) === "connecting");
+  await w.s.leave("disconnected");
+  for (let n = 0; n < 10; n++) await tick();
+  assert.equal(w.servers.length, 1);
+  assert.deepEqual(w.states, ["in", "connecting"]);
+});
+
+test("a name that does not resolve for a moment is tried again; an address it may not join is not", async () => {
+  let asked = 0;
+  /** @type {import("../src/mumble/address.mjs").Lookup} */
+  const lookup = async (host, o) => {
+    if (++asked === 2) throw Object.assign(new Error("getaddrinfo EAI_AGAIN"), { code: "EAI_AGAIN" });
+    return lookupOf([asked < 4 ? "93.184.216.34" : "10.0.0.1"])(host, o);
+  };
+  const w = session({}, { lookup });
+  await until(() => w.servers.length);
+  welcomeIn(w.server());
+  await until(() => w.statuses.length);
+  w.server().socket?.destroy();
+  await until(() => w.servers.length === 2);
+  assert.equal(asked, 3);
+  welcomeIn(w.server());
+  await until(() => w.states.at(-1) === "in");
+  w.server().socket?.destroy();
+  await until(() => w.states.at(-1) === "failed");
+  assert.equal(w.statuses.at(-1), "Could not join: private address");
+  assert.equal(w.servers.length, 2);
 });

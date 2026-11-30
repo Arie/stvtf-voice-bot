@@ -55,7 +55,7 @@ export class MumbleClient {
   #onMovedIn = null;
   /** Resolves join() once in the channel; `#rejectJoin` rejects it with why not. */
   #resolveJoin = () => {};
-  /** @type {(why: string, type?: number) => void} */
+  /** `lost`: the connection failed, rather than the server refusing. @type {(why: string, type?: number, lost?: boolean) => void} */
   #rejectJoin = () => {};
   /** @type {() => void} */
   #markClosed = () => {};
@@ -64,10 +64,11 @@ export class MumbleClient {
    * @param {{
    *   host: string; address?: string; port?: number; username: string; password?: string; channel: string;
    *   onVoice?: (v: { session: number; name: string; id: string; opus: Buffer; last: boolean }) => void;
-   *   onGone?: (why: string) => void; onText?: (from: Person | undefined, text: string) => void;
+   *   onGone?: (why: string, lost: boolean) => void; onText?: (from: Person | undefined, text: string) => void;
    *   connect?: () => import("node:stream").Duplex; every?: (f: () => void, ms: number) => () => void;
    *   cert?: string; key?: string;
    * }} o `channel` is a channel's name, in any case; `address` is the IP address of `host`.
+   *   `onGone`'s `lost`: the connection failed, rather than the server sending the bot out.
    */
   constructor(o) {
     this.o = o;
@@ -82,22 +83,22 @@ export class MumbleClient {
   }
 
   /**
-   * Signs in and goes to the channel: resolves once there, rejects with why not (and, for a
-   * refusal, the Reject's type as `reject`).
+   * Signs in and goes to the channel: resolves once there, rejects with why not (for a refusal,
+   * the Reject's type as `reject`; for a connection that failed, `lost`).
    */
   join() {
     return new Promise((resolve, reject) => {
       // Neither this timer nor the ping timer keeps the process alive.
-      const timer = setTimeout(() => this.#rejectJoin("timed out"), JOIN_MS).unref();
+      const timer = setTimeout(() => this.#rejectJoin("timed out", undefined, true), JOIN_MS).unref();
       this.#resolveJoin = () => {
         clearTimeout(timer);
         resolve(undefined);
       };
       // Once joined, rejecting has no effect on the promise: a later failure only ends the connection.
-      this.#rejectJoin = (why, type) => {
+      this.#rejectJoin = (why, type, lost = false) => {
         clearTimeout(timer);
-        reject(Object.assign(new Error(why), { reject: type }));
-        this.#end(why);
+        reject(Object.assign(new Error(why), { reject: type, lost }));
+        this.#end(why, lost);
       };
       this.#connect();
       this.#signIn();
@@ -115,9 +116,9 @@ export class MumbleClient {
         this.#rejectJoin("bad reply");
       }
     });
-    socket.on("error", e => this.#rejectJoin(`connection failed (${e.message})`));
+    socket.on("error", e => this.#rejectJoin(`connection failed (${e.message})`, undefined, true));
     socket.on("close", () => {
-      this.#rejectJoin("connection closed");
+      this.#rejectJoin("connection closed", undefined, true);
       this.#markClosed();
     });
   }
@@ -246,13 +247,13 @@ export class MumbleClient {
     return this.closed;
   }
 
-  /** @param {string} why */
-  #end(why) {
+  /** @param {string} why @param {boolean} [lost] */
+  #end(why, lost = false) {
     if (this.gone) return;
     this.gone = true;
     this.stopPings?.();
     this.socket?.destroy();
     if (!this.socket) this.#markClosed();
-    this.o.onGone?.(why);
+    this.o.onGone?.(why, lost);
   }
 }

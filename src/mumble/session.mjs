@@ -1,6 +1,7 @@
 // The bot in one Mumble channel for one match: every speaker's voice is regrouped into packets
 // of 20 ms and passed to stv.tf. Each speaker is identified by their certificate, or else by their
 // registration on that server, so the match's page can assign them to a player and keep them there.
+import { setTimeout as sleep } from "node:timers/promises";
 import { Forwarder } from "../stvtf/forward.mjs";
 import { logOf } from "../log.mjs";
 import { STATE } from "../stvtf/status.mjs";
@@ -13,14 +14,20 @@ import { Repacker20ms } from "./repack.mjs";
 // How often what waits is sent, and how often the page is told who is in the channel.
 const FLUSH_MS = 100,
   STATUS_MS = 10_000;
+// After a lost connection it joins again: after RETRY_MS, then twice as long each time up to
+// RETRY_MAX_MS, RETRIES times at most (some 8 minutes).
+const RETRY_MS = 2000,
+  RETRY_MAX_MS = 30_000,
+  RETRIES = 20;
 // Mumble's Reject.UsernameInUse, and WrongUserPW (the name is registered to another).
 const IN_USE = 5,
   ANOTHERS = 3;
 /** @typedef {(state: import("../stvtf/status.mjs").State, text: string, people?: { id: string; name: string }[]) => void} OnStatus */
 /**
  * @typedef {{ key: string; anywhere?: boolean; name?: string; identities?: import("./certs.mjs").Identities; lookup?: import("./address.mjs").Lookup; connect?: () => import("node:stream").Duplex;
- *   fetch?: typeof fetch; pause?: (ms: number) => Promise<void>; print?: (line: string) => void }} Options
- *   `lookup`, `connect`, `fetch`, `pause` and `print` are for tests.
+ *   fetch?: typeof fetch; pause?: (ms: number) => Promise<void>; wait?: (ms: number, signal: AbortSignal) => Promise<void>;
+ *   print?: (line: string) => void }} Options
+ *   `lookup`, `connect`, `fetch`, `pause`, `wait` and `print` are for tests.
  */
 
 /**
@@ -40,6 +47,8 @@ class MumbleSession {
   gone = false;
   /** @type {Promise<void> | null} Once told to leave: resolves when the connection is closed. */
   closing = null;
+  /** Aborted when told to leave: ends the wait before joining again. */
+  leaving = new AbortController();
   /** @type {Map<number, Repacker20ms>} By the speaker's session on the server. */
   packers = new Map();
   /** @type {string | undefined} */
@@ -71,6 +80,7 @@ class MumbleSession {
       onStop: why => this.leave(why),
       onAnswer: answer => this.logAnswer(answer),
     });
+    /** @type {Promise<unknown>} The join in progress, or the wait to join again. */
     this.started = this.#start();
   }
 
@@ -89,7 +99,8 @@ class MumbleSession {
     if (this.closing) return this.closing;
     this.logStatus(`Leaving: ${why}`);
     this.gone = true;
-    this.timers.forEach(clearInterval);
+    this.leaving.abort();
+    this.#stopTimers();
     this.forwarder.stop();
     this.closing = (async () => {
       if (this.client?.inChannel) {
@@ -98,8 +109,8 @@ class MumbleSession {
         await (this.o.pause ?? (ms => new Promise(r => setTimeout(r, ms))))(200);
       }
       this.client?.leave(why);
-      // A join in progress ends once its connection is closed. One that has not begun will not
-      // begin, because `gone` is set.
+      // A join in progress ends once its connection is closed. One that has not begun (or waits
+      // to join again) will not begin, because `gone` is set.
       await this.started;
       await this.client?.closed;
     })();
@@ -121,30 +132,84 @@ class MumbleSession {
     );
   }
 
-  async #start() {
+  #stopTimers() {
+    this.timers.splice(0).forEach(clearInterval);
+  }
+
+  /**
+   * Joins the channel. Returns whether to try again: only with `again`, when no connection was made.
+   * @param {boolean} [again]
+   */
+  async #start(again = false) {
     const { job } = this;
+    this.identity = null;
     try {
       this.address = await addressOf(job.host, { lookup: this.o.lookup, anywhere: this.o.anywhere });
       // Keyed by address, so a server reached under two names counts as one.
       this.identity = this.o.identities?.take(`${this.address}:${job.port}`) ?? null;
       const client = await this.#join();
-      if (!client) return;
-      if (this.gone) return void client.leave("disconnected");
-      if (this.identity) client.describe(`stv.tf voice bot · ${PAGE}`);
-      client.say(`Recording for ${job.page} (${job.delay ? `delay ${job.delay} s` : "live"})`);
-      this.#reportStatus();
-      this.timers.push(
-        setInterval(() => this.forwarder.flush(), FLUSH_MS),
-        setInterval(() => this.#reportStatus(), STATUS_MS),
-      );
+      if (client) this.#joined(client);
+      return false;
     } catch (e) {
-      this.gone = true;
-      // If it was told to leave it reports nothing: another session may have taken its place by now.
-      if (!this.closing) this.onStatus(STATE.failed, `Could not join: ${/** @type {Error} */ (e).message}`, []);
+      return this.#failed(/** @type {Error} */ (e), again);
     } finally {
       // Its certificate is free once the connection is closed.
       const { identity } = this;
       void (this.client?.closed ?? Promise.resolve()).then(() => identity?.release());
+    }
+  }
+
+  /** In the channel: it says it records, and reports who is there from now on. @param {MumbleClient} client */
+  #joined(client) {
+    const { job } = this;
+    if (this.gone) return void client.leave("disconnected");
+    // Lost again already: `#again` is on it.
+    if (client.gone) return;
+    if (this.identity) client.describe(`stv.tf voice bot · ${PAGE}`);
+    client.say(`Recording for ${job.page} (${job.delay ? `delay ${job.delay} s` : "live"})`);
+    this.#reportStatus();
+    this.timers.push(
+      setInterval(() => this.forwarder.flush(), FLUSH_MS),
+      setInterval(() => this.#reportStatus(), STATUS_MS),
+    );
+  }
+
+  /**
+   * A join failed. Returns whether to try again: with `again`, when no connection was made (one
+   * that failed has `lost`; a name that did not resolve is a system error, with a `code`).
+   * @param {Error & { lost?: boolean; code?: unknown }} e @param {boolean} again
+   */
+  #failed(e, again) {
+    if (again && !this.gone && (e.lost || typeof e.code === "string")) return true;
+    this.gone = true;
+    void this.forwarder.stop();
+    // If it was told to leave it reports nothing: another session may have taken its place by now.
+    if (!this.closing) this.onStatus(STATE.failed, `Could not join: ${e.message}`, []);
+    return false;
+  }
+
+  /**
+   * The connection was lost (the server restarted, the network failed): joins again until it is
+   * in, is refused, or is out of tries. What is said meanwhile is not heard.
+   * @param {string} why
+   */
+  async #again(why) {
+    this.#stopTimers();
+    void this.forwarder.flush();
+    // The speakers' sessions on the server are new ones after this.
+    this.packers.clear();
+    this.logStatus(`Lost: ${why}`);
+    this.onStatus(STATE.connecting, "connecting", []);
+    const wait =
+      this.o.wait ??
+      ((ms, signal) =>
+        sleep(ms, undefined, { signal }).then(
+          () => {},
+          () => {},
+        ));
+    for (let n = 0; n < RETRIES; n++) {
+      await wait(Math.min(RETRY_MS * 2 ** n, RETRY_MAX_MS), this.leaving.signal);
+      if (this.gone || !(await this.#start(n < RETRIES - 1))) return;
     }
   }
 
@@ -180,11 +245,13 @@ class MumbleSession {
       channel: job.channel,
       connect: this.o.connect,
       onVoice: v => this.#voice(v),
-      onGone: why => {
+      onGone: (why, lost) => {
         // Only for a client that was in the channel: a failed join is reported by #start.
         if (this.gone || !c.inChannel) return;
+        // Sent out (kicked, moved), it stays out. A connection lost is joined again.
+        if (lost) return void (this.started = this.#again(why));
         this.gone = true;
-        this.timers.forEach(clearInterval);
+        this.#stopTimers();
         this.forwarder.stop();
         this.onStatus(STATE.left, `Left: ${why}`, []);
       },

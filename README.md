@@ -100,7 +100,9 @@ certificates in. More bots on a server than certificates, and the rest sign in b
 Speakers are known by their certificate, or without one by who they are on that server, and put
 on players on the match's page. Whatever length of packet they send (10 to 60 ms) is regrouped
 into 20 ms without decoding. The server must be out on the internet, unless
-`STVTF_MUMBLE_ANYWHERE` is set.
+`STVTF_MUMBLE_ANYWHERE` is set. When the connection is lost (the server restarts, the network
+fails) the bot joins again: after 2 s, then longer each time, for some 8 minutes. Kicked or
+moved, it stays out until it is asked in again on the page.
 
 ## At a LAN
 
