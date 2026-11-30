@@ -1,5 +1,5 @@
-// The bot's settings, from its environment: DISCORD_TOKEN; STVTF_VOICE_KEY (the key stv.tf
-// accepts voice with); STVTF_HOSTS (the stv.tf hosts voice and the key may go to, comma separated;
+// The bot's settings, from its environment: DISCORD_TOKEN (without it, the bot is in Mumble
+// only); STVTF_VOICE_KEY (the key stv.tf accepts voice with); STVTF_HOSTS (the stv.tf hosts voice and the key may go to, comma separated;
 // required, so the key goes to no site its operator did not name; over https, or plain http to
 // one named with `http://`, as at a LAN); STVTF_MUMBLE=0 (it joins no Mumble channels: for a second
 // bot, as only one may answer what stv.tf wants in Mumble); STVTF_MUMBLE_ANYWHERE=1 (a
@@ -9,7 +9,7 @@
 import { identitiesOf } from "./mumble/certs.mjs";
 import { isHost } from "./stvtf/match.mjs";
 
-/** @typedef {{ hosts: string[]; key: string; token: string; mumble: boolean; anywhere: boolean; state: string | null; certs: import("./mumble/certs.mjs").Identity[] }} Settings */
+/** @typedef {{ hosts: string[]; key: string; token: string | null; mumble: boolean; anywhere: boolean; state: string | null; certs: import("./mumble/certs.mjs").Identity[] }} Settings */
 
 /**
  * @param {Record<string, string | undefined>} env
@@ -18,8 +18,10 @@ import { isHost } from "./stvtf/match.mjs";
  */
 export function config(env) {
   const key = env.STVTF_VOICE_KEY ?? "";
-  const token = env.DISCORD_TOKEN ?? "";
-  if (!token || !key) throw new Error("set DISCORD_TOKEN and STVTF_VOICE_KEY");
+  const token = env.DISCORD_TOKEN || null;
+  const mumble = env.STVTF_MUMBLE !== "0";
+  if (!key) throw new Error("set STVTF_VOICE_KEY");
+  if (!token && !mumble) throw new Error("set DISCORD_TOKEN, or leave Mumble on");
   const hosts = (env.STVTF_HOSTS ?? "")
     .split(",")
     .map(h => h.trim())
@@ -37,7 +39,7 @@ export function config(env) {
     hosts,
     key,
     token,
-    mumble: env.STVTF_MUMBLE !== "0",
+    mumble,
     anywhere: env.STVTF_MUMBLE_ANYWHERE === "1",
     state: env.STVTF_STATE || null,
     certs,

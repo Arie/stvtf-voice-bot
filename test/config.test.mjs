@@ -23,9 +23,10 @@ test("hosts with nothing between their commas are no hosts", () => {
   assert.throws(() => config({ ...env, STVTF_HOSTS: " , " }), /STVTF_HOSTS/);
 });
 
-test("no token or key is no bot", () => {
+test("no key is no bot; no token is a bot in Mumble only, as at a LAN", () => {
   assert.throws(() => config({ ...env, STVTF_VOICE_KEY: undefined }), /STVTF_VOICE_KEY/);
-  assert.throws(() => config({ ...env, DISCORD_TOKEN: undefined }), /DISCORD_TOKEN/);
+  assert.equal(config({ ...env, DISCORD_TOKEN: undefined }).token, null);
+  assert.throws(() => config({ ...env, DISCORD_TOKEN: undefined, STVTF_MUMBLE: "0" }), /DISCORD_TOKEN/);
 });
 
 test("no hosts is no bot: the key goes nowhere it was not sent", () => {

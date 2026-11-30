@@ -62,7 +62,7 @@ DISCORD_TOKEN=… STVTF_VOICE_KEY=… STVTF_HOSTS=your.host npm start
 
 | setting | |
 |---|---|
-| `DISCORD_TOKEN` | the bot's token, from its Discord application; required |
+| `DISCORD_TOKEN` | the bot's token, from its Discord application; without, it is in Mumble only and never signs in to Discord |
 | `STVTF_VOICE_KEY` | the key the stv.tf servers were started with; required |
 | `STVTF_HOSTS` | the only hosts voice and the key are ever sent to, comma separated; required. Over https; plain http only to one named with it (`http://192.168.1.10:8080`, at a LAN) and to `localhost`. The first is where people link Steam and where the bot asks who they are, for matches on any of them: only it needs the Discord application; all share the voice key |
 | `STVTF_STATE` | a file to keep the Discord channels it is in, to go back into them when it starts; without, it goes back into none |
@@ -71,8 +71,8 @@ DISCORD_TOKEN=… STVTF_VOICE_KEY=… STVTF_HOSTS=your.host npm start
 | `STVTF_MUMBLE` | `0` keeps it out of Mumble: for every bot but one, as each bot with Mumble on joins every channel stv.tf wants |
 | `STVTF_MUMBLE_ANYWHERE` | `1` lets it join a Mumble server on this machine or its network: for trying out, and at a LAN. stv.tf refuses such servers too, until it is started with the same setting |
 
-Node 26 or later. Without the token, the key or the hosts, or with a token Discord refuses, it
-says so and exits. Stopped (`SIGINT`, `SIGTERM`), it leaves its channels, posts what it still holds, and exits
+Node 26 or later. Without the key or the hosts, or with a token Discord refuses, it says so and
+exits. Stopped (`SIGINT`, `SIGTERM`), it leaves its channels, posts what it still holds, and exits
 within 5 s. In Discord the bot is invited with the `bot` and `applications.commands` scopes and
 the View Channels, Connect, Send Messages and Change Nickname permissions; it uses no privileged
 intents. `npm test` runs the tests, none of which need Discord or a Mumble server.
@@ -101,6 +101,18 @@ Speakers are known by their certificate, or without one by who they are on that 
 on players on the match's page. Whatever length of packet they send (10 to 60 ms) is regrouped
 into 20 ms without decoding. The server must be out on the internet, unless
 `STVTF_MUMBLE_ANYWHERE` is set.
+
+## At a LAN
+
+Mumble only, with no internet:
+
+```
+STVTF_VOICE_KEY=… STVTF_HOSTS=http://192.168.1.10:8080 STVTF_MUMBLE_ANYWHERE=1 npm start
+```
+
+- No `DISCORD_TOKEN`: it never signs in to Discord.
+- `http://` before a host: plain http to it.
+- stvtf-web runs with the same `STVTF_VOICE_KEY` and `STVTF_MUMBLE_ANYWHERE=1`.
 
 ## Deploying
 

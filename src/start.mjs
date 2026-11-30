@@ -1,4 +1,5 @@
-// Starts the bot's parts as its settings say: Discord, and Mumble unless it is off.
+// Starts the bot's parts as its settings say: Discord if it has a token, and Mumble unless it is
+// off.
 import { Identities } from "./mumble/certs.mjs";
 
 /** A part of the bot that runs: its `stop` leaves every channel. @typedef {{ stop: (why: string) => Promise<unknown> }} Part */
@@ -13,7 +14,9 @@ import { Identities } from "./mumble/certs.mjs";
  * @returns {Part} All that was started.
  */
 export function start({ hosts, key, token, mumble, anywhere, state, certs }, parts, onLoginFailed) {
-  const running = [parts.discord({ hosts, key, token, state, onLoginFailed })];
+  /** @type {Part[]} */
+  const running = [];
+  if (token) running.push(parts.discord({ hosts, key, token, state, onLoginFailed }));
   if (mumble) running.push(parts.mumble({ hosts, key, anywhere, identities: new Identities(certs) }));
   return { stop: why => Promise.all(running.map(part => part.stop(why))) };
 }

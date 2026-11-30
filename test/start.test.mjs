@@ -30,3 +30,10 @@ test("with Mumble off it is in Discord only: a second bot for a server's second 
   assert.deepEqual(did, ["discord"]);
   await bot.stop("restarting");
 });
+
+test("without a token it is in Mumble only, and never signs in to Discord", async () => {
+  const { did, bot } = started({ token: null });
+  assert.deepEqual(did, ["mumble"]);
+  await bot.stop("restarting");
+  assert.deepEqual(did, ["mumble", "mumble stopped: restarting"]);
+});
