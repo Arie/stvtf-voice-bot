@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { homeOf, matchOf } from "../src/stvtf/match.mjs";
+import { homeOf, matchOf, originOf } from "../src/stvtf/match.mjs";
 
 const hosts = ["stv.tf", "na.stv.tf"];
 
@@ -55,4 +55,15 @@ test("the link carries the match's invite, without which there is no joining", (
   assert.equal(matchOf("https://stv.tf/r/abc/?t=1&voice=0123456789abcdef", ["stv.tf"])?.invite, "0123456789abcdef");
   assert.equal(matchOf("https://stv.tf/w/abc/", ["stv.tf"])?.invite, null, "a plain page link has none");
   assert.equal(matchOf("https://stv.tf/w/abc/?voice=not%20hex", ["stv.tf"])?.invite, null);
+});
+
+test("a host named with http:// is talked to in plain http: a stv.tf at a LAN", () => {
+  const lan = ["http://192.168.1.10:8080", "stv.tf"];
+  assert.equal(originOf(lan[0]), "http://192.168.1.10:8080");
+  assert.equal(matchOf("http://192.168.1.10:8080/w/abc/", lan)?.voice, "http://192.168.1.10:8080/w/abc/voice");
+  assert.equal(matchOf("192.168.1.10:8080/r/abc/", lan)?.voice, "http://192.168.1.10:8080/r/abc/voice");
+  assert.equal(matchOf("stv.tf/w/abc/", lan)?.whoUrl, "http://192.168.1.10:8080/voice/who");
+  assert.equal(matchOf("http://stv.tf/w/abc/", lan), null, "the others stay https only");
+  assert.equal(matchOf("http://192.168.1.10:8080/w/abc/", ["192.168.1.10:8080"]), null, "not unless named so");
+  assert.equal(matchOf("https://lan.example/w/abc/", ["https://lan.example/"])?.page, "https://lan.example/w/abc/");
 });

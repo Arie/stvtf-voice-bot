@@ -1,10 +1,12 @@
 // The bot's settings, from its environment: DISCORD_TOKEN; STVTF_VOICE_KEY (the key stv.tf
 // accepts voice with); STVTF_HOSTS (the stv.tf hosts voice and the key may go to, comma separated;
-// required, so the key goes to no site its operator did not name); STVTF_MUMBLE_ANYWHERE=1 (a
+// required, so the key goes to no site its operator did not name; over https, or plain http to
+// one named with `http://`, as at a LAN); STVTF_MUMBLE_ANYWHERE=1 (a
 // Mumble server may be on this machine or its network: for testing, and at a LAN); STVTF_STATE (a
 // file that lists the Discord channels the bot is in, so it rejoins them after a restart; without
 // it, it rejoins none); STVTF_MUMBLE_CERTS (its Mumble certificates, see src/mumble/certs.mjs).
 import { identitiesOf } from "./mumble/certs.mjs";
+import { isHost } from "./stvtf/match.mjs";
 
 /**
  * @param {Record<string, string | undefined>} env
@@ -20,6 +22,8 @@ export function config(env) {
     .map(h => h.trim())
     .filter(Boolean);
   if (!hosts.length) throw new Error("set STVTF_HOSTS");
+  const bad = hosts.find(h => !isHost(h));
+  if (bad) throw new Error(`STVTF_HOSTS: ${bad} is no host`);
   let certs;
   try {
     certs = env.STVTF_MUMBLE_CERTS ? identitiesOf(env.STVTF_MUMBLE_CERTS) : [];

@@ -2,9 +2,24 @@
 // hosts (`STVTF_HOSTS`) are accepted, so the key never goes anywhere else.
 
 const LOCAL = /^(localhost|127\.0\.0\.1)(:\d+)?$/;
+const SCHEMED = /^https?:\/\//;
 
-/** A host's origin: a local one over plain http. @param {string} host */
-export const originOf = host => `${LOCAL.test(host) ? "http" : "https"}://${host}`;
+/**
+ * A host's origin: https, unless it is named with `http://` (a stv.tf at a LAN) or is a local one.
+ * @param {string} host As in `STVTF_HOSTS`. @throws {TypeError} If it is no host.
+ */
+export const originOf = host =>
+  new URL(SCHEMED.test(host) ? host : `${LOCAL.test(host) ? "http" : "https"}://${host}`).origin;
+
+/** Whether `host` is one: a name or address, with a port or `http://` at most. @param {string} host */
+export function isHost(host) {
+  try {
+    const url = new URL(SCHEMED.test(host) ? host : `https://${host}`);
+    return !url.username && !url.password && url.pathname === "/" && !url.search && !url.hash;
+  } catch {
+    return false;
+  }
+}
 
 // The first host is where people link their Steam account, so the bot asks there who someone
 // is, whichever region a match is on.
@@ -12,26 +27,28 @@ export const originOf = host => `${LOCAL.test(host) ? "http" : "https"}://${host
 export const homeOf = hosts => originOf(hosts[0]);
 
 /**
- * A link as a URL, if it is on one of `hosts` and over https (or a local one's http).
+ * A link as a URL, if it is on one of `hosts`, over that host's scheme (without one, it gets it).
  * @param {string} link @param {string[]} hosts @returns {URL | null}
  */
 function urlOn(link, hosts) {
-  const schemed = /^https?:\/\//.test(link);
+  const schemed = SCHEMED.test(link);
   let url;
   try {
     url = new URL(schemed ? link : `https://${link}`);
   } catch {
     return null;
   }
-  const local = LOCAL.test(url.host);
-  // Given without a scheme: a local stv.tf has no https.
-  if (local && !schemed) url.protocol = "http:";
-  return hosts.includes(url.host) && (url.protocol === "https:" || local) ? url : null;
+  for (const host of hosts) {
+    const origin = new URL(originOf(host));
+    if (!schemed && origin.host === url.host) url.protocol = origin.protocol;
+    if (url.origin === origin.origin) return url;
+  }
+  return null;
 }
 
 /**
  * @param {string} link A match (`/w/<id>/`) or room (`/r/<id>/`) page on stv.tf, with or without `https://`.
- * @param {string[]} hosts The hosts voice may go to; `localhost` ones also over plain http.
+ * @param {string[]} hosts The hosts voice may go to, as in `STVTF_HOSTS`.
  * @returns {{ voice: string; whoUrl: string; page: string; invite: string | null } | null}
  */
 export function matchOf(link, hosts) {

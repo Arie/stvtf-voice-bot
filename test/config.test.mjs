@@ -30,3 +30,12 @@ test("no token or key is no bot", () => {
 test("no hosts is no bot: the key goes nowhere it was not sent", () => {
   assert.throws(() => config({ ...env, STVTF_HOSTS: undefined }), /STVTF_HOSTS/);
 });
+
+test("a host is a name, with a port or http:// at most", () => {
+  assert.deepEqual(config({ ...env, STVTF_HOSTS: "http://10.0.0.5:8080,stv.example" }).hosts, [
+    "http://10.0.0.5:8080",
+    "stv.example",
+  ]);
+  for (const bad of ["stv.example/path", "ftp://stv.example", "user@stv.example", "http://"])
+    assert.throws(() => config({ ...env, STVTF_HOSTS: bad }), /STVTF_HOSTS/, bad);
+});
