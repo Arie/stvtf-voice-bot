@@ -3,7 +3,7 @@ import { test } from "node:test";
 import { Forwarder } from "../src/stvtf/forward.mjs";
 import { fetchOf, tick, unread } from "./stand.mjs";
 
-/** A post's body, as the forwarder sends it. @typedef {{ invite?: string; steamid: string | null; discord: string; name: string; channel?: string; frames: string[]; delay: number; late: number }} Body */
+/** A post's body, as the forwarder sends it. @typedef {{ id: string; invite?: string; steamid: string | null; discord: string; name: string; channel?: string; frames: string[]; delay: number; late: number }} Body */
 
 const speaker = { steamid: "[U:1:5]", id: "1", name: "a" };
 
@@ -337,4 +337,50 @@ test("however long the delay, what waits has a limit, and the oldest goes first"
   const frames = f.waiting.reduce((n, w) => n + w.frames.length, 0);
   assert.ok(frames <= 30_000 && frames > 29_000, `${frames} frames wait`);
   assert.ok(c.t - (f.waiting.at(-1)?.until ?? 0) <= 100, "the newest is kept");
+});
+
+test("a post that goes again says it is the same one, so stv.tf can tell it took it already", async () => {
+  // The first is taken, but its answer is lost: the forwarder cannot know.
+  const { posts, fetch } = fake(n => {
+    if (n === 1) throw new Error("timed out");
+    return { status: 200, text: "ok" };
+  });
+  const { now, wait } = clock();
+  const f = new Forwarder({ url: "u", key: "k", delay: 90, fetch, now, wait });
+  for (let i = 0; i < 10; i++) f.add(speaker, Buffer.from([i]));
+  await f.flush();
+  const ids = posts.map(p => p.body.id);
+  assert.match(ids[0], /^[0-9a-f]{16}-1$/);
+  assert.deepEqual([ids[1], ids[2]], [ids[0], ids[0].replace(/1$/, "2")]);
+  const other = new Forwarder({ url: "u", key: "k", delay: 90, fetch, now, wait });
+  other.add(speaker, Buffer.from([1]));
+  await other.flush();
+  assert.notEqual(posts[3].body.id.split("-")[0], ids[0].split("-")[0], "another channel's are its own");
+});
+
+test("what is said while a post waits to go again is not added to it: stv.tf may have it already", async () => {
+  /** @type {() => void} */
+  let again = () => {};
+  const { posts, fetch } = fake(n => (n === 1 ? { status: 503, text: "" } : { status: 200, text: "ok" }));
+  const f = new Forwarder({
+    url: "u",
+    key: "k",
+    delay: 90,
+    fetch,
+    now: () => 0,
+    wait: () => new Promise(r => (again = () => r(undefined))),
+  });
+  for (let i = 0; i < 5; i++) f.add(speaker, Buffer.from([i]));
+  for (let n = 0; n < 5; n++) await tick();
+  for (let i = 5; i < 10; i++) f.add(speaker, Buffer.from([i]));
+  again();
+  await f.flush();
+  assert.deepEqual(
+    posts.map(p => [p.body.id.split("-")[1], p.body.frames.length]),
+    [
+      ["1", 5],
+      ["1", 5],
+      ["2", 5],
+    ],
+  );
 });

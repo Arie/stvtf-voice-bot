@@ -1,10 +1,12 @@
 // Sends a channel's voice to a match: each speaker's Opus frames are batched five at a time
 // (100 ms) and posted in order. A match that is gone, a refused key or an expired invite stops it
 // (what waits is dropped). A post that gets no answer, or is answered with 409 (no stream yet) or
-// a server error (the site is down or restarting), is retried every second until it is accepted.
+// a server error (the site is down or restarting), is retried every second until it is accepted,
+// under the same `id`: the site may have taken it though its answer never came.
 // Each post says how long it waited, so stv.tf can place it at the tick when it was said. What
 // waited longer than the delay (and at least 5 s) is dropped, as is the oldest of more than
 // MAX_WAITING_FRAMES. A post refused for another reason (too many speakers, malformed) is dropped.
+import { randomBytes } from "node:crypto";
 import { discard } from "../http.mjs";
 import { REFUSED } from "./status.mjs";
 
@@ -13,7 +15,8 @@ import { REFUSED } from "./status.mjs";
 /** @typedef {{ steamid: string | null; id: string; name: string }} Speaker */
 
 // A speaker's frames waiting to be posted, since `at` (ms). The last of them came at `until`.
-/** @typedef {{ speaker: Speaker; frames: string[]; at: number; until: number }} Waiting */
+// `id`: which post it is, once it was posted: from then on no frames are added to it.
+/** @typedef {{ speaker: Speaker; frames: string[]; at: number; until: number; id?: string }} Waiting */
 
 // BATCH: frames in a post normally. MAX_POST: the most frames in a post when posts are slow;
 // a speaker's waiting frames then go as one post, as long as no silence in it is longer than
@@ -55,6 +58,9 @@ export class Forwarder {
     /** Whether a post is in flight. Frames that come meanwhile wait, merged into one post per speaker. */
     this.inFlight = false;
     this.sent = 0;
+    /** What this forwarder's post ids start with, and how many posts it has numbered. */
+    this.run = randomBytes(8).toString("hex");
+    this.posts = 0;
     /** @type {Map<string, { speaker: Speaker; frames: string[] }>} */
     this.batches = new Map();
     /** @type {Waiting[]} */
@@ -91,7 +97,7 @@ export class Forwarder {
     const now = this.now();
     const last = this.waiting.findLast(w => w.speaker.id === id);
     const room = last && now - last.until <= TOGETHER_MS && last.frames.length + b.frames.length <= MAX_POST;
-    if (this.inFlight && last && room) {
+    if (this.inFlight && last && room && !last.id) {
       last.frames.push(...b.frames);
       last.until = now;
     } else this.waiting.push({ ...b, at: now, until: now });
@@ -134,6 +140,7 @@ export class Forwarder {
     // Too late: its moment on the stream has passed.
     if (late > this.#keptMs()) return;
     this.inFlight = true;
+    b.id ??= `${this.run}-${++this.posts}`;
     try {
       if (await this.#taken(b, late / 1000)) return;
       // Once stopped there are no retries: this post is dropped, and the rest with it.
@@ -164,6 +171,7 @@ export class Forwarder {
       signal: AbortSignal.timeout(POST_MS),
       redirect: /** @type {const} */ ("error"),
       body: JSON.stringify({
+        id: b.id,
         invite: this.invite,
         steamid,
         discord: id,

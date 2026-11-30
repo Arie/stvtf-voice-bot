@@ -23,7 +23,8 @@ chat. While it is there, this goes to the stv.tf the match is on:
   there (`/stv link`).
 
 While stv.tf is away or restarting, or the match's stream is not there yet, a post goes again each
-second, saying how long it has waited, so it still comes out at its moment. What has waited longer
+second, saying how long it has waited, so it still comes out at its moment, and under the same
+`id`, for stv.tf to tell a post it already took. What has waited longer
 than the delay (5 s at least) is dropped, and the oldest of more than 10 minutes of speech
 waiting in one channel.
 
