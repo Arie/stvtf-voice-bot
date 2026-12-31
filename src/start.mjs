@@ -14,13 +14,13 @@ import { Ended } from "./mumble/ended.mjs";
  * @param {(e: Error) => void} onLoginFailed Called if Discord rejects the token.
  * @returns {Part} All that was started.
  */
-export function start({ hosts, key, token, mumble, anywhere, state, mumbleState, certs }, parts, onLoginFailed) {
+export function start({ hosts, keys, token, mumble, anywhere, state, mumbleState, certs }, parts, onLoginFailed) {
   /** @type {Part[]} */
   const running = [];
-  if (token) running.push(parts.discord({ hosts, key, token, state, onLoginFailed }));
+  if (token) running.push(parts.discord({ hosts, keys, token, state, onLoginFailed }));
   if (mumble)
     running.push(
-      parts.mumble({ hosts, key, anywhere, identities: new Identities(certs), ended: new Ended(mumbleState) }),
+      parts.mumble({ hosts, keys, anywhere, identities: new Identities(certs), ended: new Ended(mumbleState) }),
     );
   return { stop: why => Promise.all(running.map(part => part.stop(why))) };
 }

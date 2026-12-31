@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { homeOf, matchOf, originOf } from "../src/stvtf/match.mjs";
+import { homeOf, keyFor, matchOf, originOf } from "../src/stvtf/match.mjs";
 
 const hosts = ["stv.tf", "na.stv.tf"];
 
@@ -66,4 +66,15 @@ test("a host named with http:// is talked to in plain http: a stv.tf at a LAN", 
   assert.equal(matchOf("http://stv.tf/w/abc/", lan), null, "the others stay https only");
   assert.equal(matchOf("http://192.168.1.10:8080/w/abc/", ["192.168.1.10:8080"]), null, "not unless named so");
   assert.equal(matchOf("https://lan.example/w/abc/", ["https://lan.example/"])?.page, "https://lan.example/w/abc/");
+});
+
+test("a host is sent its own key, and one without a key nothing", () => {
+  const keys = new Map([
+    ["https://stv.tf", "eu"],
+    ["https://na.stv.tf", "na"],
+  ]);
+  assert.equal(keyFor(keys, "https://na.stv.tf/w/abc/voice"), "na");
+  assert.equal(keyFor(keys, "https://stv.tf/voice/who"), "eu");
+  assert.throws(() => keyFor(keys, "https://au.stv.tf/w/abc/"), /no key for au\.stv\.tf/);
+  assert.throws(() => keyFor(keys, "http://stv.tf/w/abc/"), /no key/, "nor over plain http");
 });

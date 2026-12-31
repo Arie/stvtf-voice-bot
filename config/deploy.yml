@@ -41,6 +41,8 @@ env:
     SENTRY_ENVIRONMENT: production
   secret:
     - DISCORD_TOKEN
+    # Each host's key, as host=key pairs: one for every host in STVTF_HOSTS.
+    - STVTF_BOT_KEYS
     - STVTF_VOICE_KEY
     - SENTRY_DSN
     - STVTF_MUMBLE_CERTS

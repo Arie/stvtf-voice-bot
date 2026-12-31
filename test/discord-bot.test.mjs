@@ -13,7 +13,7 @@ test("a token Discord will not have is said, not left unheard", async () => {
   const failed = [];
   const bot = startDiscord({
     hosts: ["stv.tf"],
-    key: "k",
+    keys: new Map([["https://stv.tf", "k"]]),
     token: "t",
     onLoginFailed: e => void failed.push(e),
     client: stand(client),

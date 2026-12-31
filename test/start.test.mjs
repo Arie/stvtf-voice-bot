@@ -13,7 +13,7 @@ function started(over) {
   const bot = start(
     {
       hosts: ["stv.example"],
-      key: "k",
+      keys: new Map([["https://stv.example", "k"]]),
       token: "t",
       mumble: true,
       anywhere: false,
