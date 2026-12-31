@@ -101,6 +101,9 @@ intents. `npm test` runs the tests, none of which need Discord or a Mumble serve
 | `script/test -t image-scan` | builds the image (Docker) and fails on a HIGH or CRITICAL vulnerability that has a fix, in its Debian packages or `node_modules` (trivy) |
 | `mise run lock-check` | fails when `mise.lock` and `mise.toml` differ; `mise lock` writes the lockfile again |
 
+CI (`.github/workflows/ci.yml`) runs `script/test` on every push, pull request and weekly; CodeQL
+(`codeql.yml`) reads `src/` and the workflows then too.
+
 Before each commit the git hooks ([hk](https://hk.jdx.dev), `hk.pkl`) run the quick checks
 (`mise run check`: all but the audit and the image scan), repair trailing whitespace and a missing
 last newline in what is staged, and stop a commit with merge conflict markers, a file over 500 KB
