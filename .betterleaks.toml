@@ -1,0 +1,11 @@
+# The secret scan of the git hooks (hk.pkl); `betterleaks git -c .betterleaks.toml .` scans the
+# history. A `true` from prefilter skips the whole file. It adds to the default config.
+prefilter = '''
+matchesAny(attributes["path"], [
+  // Certificates and keys made for the Mumble tests
+  `^test/fixtures/mumble-certs(-crossed)?\.b64$`,
+])
+'''
+
+[extend]
+useDefault = true

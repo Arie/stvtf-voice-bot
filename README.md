@@ -95,11 +95,15 @@ intents. `npm test` runs the tests, none of which need Discord or a Mumble serve
 
 | command | |
 |---|---|
-| `script/test` | every check: eslint, prettier, tsc, shellcheck, hadolint, actionlint, zizmor, the tests and `npm audit` (`--help` for the rest); the linters `mise.toml` pins are programs of their own (`mise install`), skipped when not installed |
+| `mise run setup` | once per clone: Node and the linters `mise.toml` pins (checksums in `mise.lock`), the packages, the git hooks |
+| `script/test` | every check: eslint, prettier, tsc, shellcheck, hadolint, actionlint, zizmor, the tests and `npm audit` (`--help` for the rest; also `mise run test`); a linter that is not installed is skipped |
 | `script/test --fix` | fixes what eslint and prettier can, then checks |
+| `mise run lock-check` | fails when `mise.lock` and `mise.toml` differ; `mise lock` writes the lockfile again |
 
-Before each commit, the quick ones (all but the audit), once enabled with
-`ln -s ../../.githooks/pre-commit .git/hooks/pre-commit`.
+Before each commit the git hooks ([hk](https://hk.jdx.dev), `hk.pkl`) run the quick checks
+(`mise run check`: all but the audit), repair trailing whitespace and a missing last newline in what
+is staged, and stop a commit with merge conflict markers, a file over 500 KB or a secret
+(betterleaks, `.betterleaks.toml`). `hk check --all` runs them over every file.
 
 ## Mumble
 
