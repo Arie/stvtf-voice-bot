@@ -39,8 +39,11 @@ function world({ deferReply = async () => {}, unlinked = async () => ["arie"] } 
   let made = null;
   /** @type {Options} */
   const o = {
-    hosts: ["stv.tf"],
-    key: "k",
+    hosts: ["stv.tf", "na.stv.tf"],
+    keys: new Map([
+      ["https://stv.tf", "k"],
+      ["https://na.stv.tf", "k-na"],
+    ]),
     nick: "stv.tf",
     defaultDelay: 90,
     sessions: new Map(),
@@ -203,4 +206,14 @@ test("back in a channel everyone left meanwhile, it leaves", async () => {
   });
   await rejoin(client, w.o, KEPT);
   assert.deepEqual(left, ["channel empty"]);
+});
+
+test("a match's voice goes with the key of the host it is on", async () => {
+  const w = world();
+  await joinCommand(w.i, w.o);
+  assert.equal(w.made().o.key, "k");
+  const na = world();
+  na.i.options.getString = () => "https://na.stv.tf/w/abc/?voice=0123456789abcdef";
+  await joinCommand(na.i, na.o);
+  assert.equal(na.made().o.key, "k-na");
 });

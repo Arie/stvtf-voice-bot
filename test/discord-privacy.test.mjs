@@ -31,7 +31,7 @@ function world(sub, status = 204) {
   });
   const o = {
     hosts: ["stv.tf", "na.stv.tf"],
-    key: "k",
+    keys: new Map([["https://stv.tf", "k"]]),
     sessions: new Map([["g", stand({ changed: (/** @type {string} */ id) => void changed.push(id) })]]),
     optouts: new OptOuts(null),
     whoFor: () => who,

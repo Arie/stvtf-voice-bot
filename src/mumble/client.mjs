@@ -19,6 +19,9 @@ const BOT = 1;
 const PING_MS = 15_000,
   JOIN_MS = 15_000;
 
+/** Why a join failed when what the server sent is no Mumble. */
+export const BAD_REPLY = "bad reply";
+
 /**
  * The id stv.tf knows someone on the server at `host` by: their certificate hash, otherwise
  * their id on that server.
@@ -117,7 +120,7 @@ export class MumbleClient {
       try {
         for (const m of frames.push(chunk)) this.#onMessage(m.type, m.body);
       } catch {
-        this.#rejectJoin("bad reply");
+        this.#rejectJoin(BAD_REPLY);
       }
     });
     socket.on("error", e => this.#rejectJoin(`connection failed (${e.message})`, undefined, true));

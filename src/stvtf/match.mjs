@@ -1,5 +1,6 @@
 // Works out where a match's voice goes from a link someone gave. Only links on the configured
-// hosts (`STVTF_HOSTS`) are accepted, so the key never goes anywhere else.
+// hosts (`STVTF_HOSTS`) are accepted, so a key never goes anywhere else; and each host has its own
+// key, which goes to that host only.
 
 const LOCAL = /^(localhost|127\.0\.0\.1)(:\d+)?$/;
 const SCHEMED = /^https?:\/\//;
@@ -19,6 +20,18 @@ export function isHost(host) {
   } catch {
     return false;
   }
+}
+
+/** The key each host takes voice with, by the host's origin. @typedef {Map<string, string>} Keys */
+
+/**
+ * The key for the host `url` is on.
+ * @param {Keys} keys @param {string} url @throws {Error} If that host has none: nothing is sent to it.
+ */
+export function keyFor(keys, url) {
+  const key = keys.get(new URL(url).origin);
+  if (!key) throw new Error(`no key for ${new URL(url).host}`);
+  return key;
 }
 
 // The first host is where people link their Steam account, so the bot asks there who someone

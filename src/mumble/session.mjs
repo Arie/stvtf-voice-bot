@@ -2,12 +2,13 @@
 // of 20 ms and passed to stv.tf. Each speaker is identified by their certificate, or else by their
 // registration on that server, so the match's page can assign them to a player and keep them there.
 import { setTimeout as sleep } from "node:timers/promises";
+import { Caps, MAX_FRAME_BYTES } from "../stvtf/caps.mjs";
 import { Forwarder } from "../stvtf/forward.mjs";
 import { logOf } from "../log.mjs";
 import { OptOuts } from "../optout.mjs";
 import { STATE } from "../stvtf/status.mjs";
 import { PAGE } from "./certs.mjs";
-import { MumbleClient, voiceId } from "./client.mjs";
+import { BAD_REPLY, MumbleClient, voiceId } from "./client.mjs";
 import { addressOf } from "./address.mjs";
 import { channelOf, nameOf } from "./job.mjs";
 import { Repacker20ms } from "./repack.mjs";
@@ -21,12 +22,16 @@ const FLUSH_MS = 100,
 const RETRY_MS = 2000,
   RETRY_MAX_MS = 30_000,
   RETRIES = 20;
+// A packet holds up to 60 ms: three of the 20 ms it is regrouped into. And the most speakers
+// whose packets are being regrouped.
+const MAX_PACKET_BYTES = 3 * MAX_FRAME_BYTES,
+  MAX_PACKERS = 256;
 // Mumble's Reject.UsernameInUse, and WrongUserPW (the name is registered to another).
 const IN_USE = 5,
   ANOTHERS = 3;
 /** @typedef {(state: import("../stvtf/status.mjs").State, text: string, people?: { id: string; name: string }[]) => void} OnStatus */
 /**
- * @typedef {{ key: string; anywhere?: boolean; name?: string; identities?: import("./certs.mjs").Identities; lookup?: import("./address.mjs").Lookup; connect?: () => import("node:stream").Duplex;
+ * @typedef {{ key: string; anywhere?: boolean; own?: Pick<import("./own.mjs").Own, "has">; name?: string; identities?: import("./certs.mjs").Identities; lookup?: import("./address.mjs").Lookup; connect?: () => import("node:stream").Duplex;
  *   optouts?: import("../optout.mjs").OptOuts; forget?: (id: string) => Promise<boolean>;
  *   fetch?: typeof fetch; pause?: (ms: number) => Promise<void>; wait?: (ms: number, signal: AbortSignal) => Promise<void>;
  *   print?: (line: string) => void }} Options
@@ -55,6 +60,8 @@ class MumbleSession {
   leaving = new AbortController();
   /** @type {Map<number, Repacker20ms>} By the speaker's session on the server. */
   packers = new Map();
+  /** How much voice the server may send. */
+  caps = new Caps({ maxBytes: MAX_PACKET_BYTES });
   /** @type {string | undefined} */
   address;
   /** @type {ReturnType<import("./certs.mjs").Identities["take"]>} Its certificate, if any. */
@@ -165,7 +172,7 @@ class MumbleSession {
     const { job } = this;
     this.identity = null;
     try {
-      this.address = await addressOf(job.host, { lookup: this.o.lookup, anywhere: this.o.anywhere });
+      this.address = await addressOf(job.host, { lookup: this.o.lookup, anywhere: this.o.anywhere, own: this.o.own });
       // Keyed by address, so a server reached under two names counts as one.
       this.identity = this.o.identities?.take(`${this.address}:${job.port}`) ?? null;
       const client = await this.#join();
@@ -205,7 +212,12 @@ class MumbleSession {
     this.gone = true;
     void this.forwarder.stop();
     // If it was told to leave it reports nothing: another session may have taken its place by now.
-    if (!this.closing) this.onStatus(STATE.failed, `Could not join: ${e.message}`, []);
+    if (this.closing) return false;
+    // How a connection failed (refused, timed out, closed, no Mumble server there) is for the log
+    // only: told to the page, the bot would say which ports are open on any host.
+    const unreachable = e.lost || e.message === BAD_REPLY;
+    if (unreachable) this.logStatus(`Could not join: ${e.message}`);
+    this.onStatus(STATE.failed, `Could not join: ${unreachable ? "unreachable" : e.message}`, []);
     return false;
   }
 
@@ -219,6 +231,7 @@ class MumbleSession {
     void this.forwarder.flush();
     // The speakers' sessions on the server are new ones after this.
     this.packers.clear();
+    this.caps = new Caps({ maxBytes: MAX_PACKET_BYTES });
     this.logStatus(`Lost: ${why}`);
     this.onStatus(STATE.connecting, "connecting", []);
     const wait =
@@ -281,12 +294,26 @@ class MumbleSession {
     return c;
   }
 
+  /** The server keeps sending more voice than people can say: out, and it stays out as when kicked. */
+  #flooded() {
+    this.gone = true;
+    this.#stopTimers();
+    void this.forwarder.stop();
+    this.onStatus(STATE.left, "Left: too much voice", []);
+    void this.client?.leave("too much voice");
+  }
+
   /** @param {{ session: number; name: string; id: string; opus: Buffer; last: boolean }} v */
   #voice(v) {
     // What comes once told to leave is not passed on.
     if (this.gone || this.#quiet(this.client?.server.users.get(v.session))) return;
+    if (!this.caps.admit(v.session, v.opus)) return void (this.caps.flooded && this.#flooded());
     let packer = this.packers.get(v.session);
-    if (!packer) this.packers.set(v.session, (packer = new Repacker20ms()));
+    if (!packer) {
+      // Too many to keep: all begin anew, short of a packet each at most.
+      if (this.packers.size >= MAX_PACKERS) this.packers.clear();
+      this.packers.set(v.session, (packer = new Repacker20ms()));
+    }
     const who = { steamid: null, id: this.#idOf(v), name: v.name };
     for (const opus of [...packer.push(v.opus), ...(v.last ? packer.flush() : [])]) this.forwarder.add(who, opus);
   }

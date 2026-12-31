@@ -36,7 +36,13 @@ not take their voice out of demos already recorded.
 While stv.tf is away or restarting, or the match's stream is not there yet, a post goes again each
 second, saying how long it has waited, so it still comes out at its moment, and under the same
 `id`, for stv.tf to tell a post it already took. What has waited longer than the delay (5 s at
-least) is dropped, and the oldest of more than 10 minutes of speech waiting in one channel.
+least) is dropped, and the oldest of more than 8 MB waiting in one channel (some 10 minutes of
+speech).
+
+No more is passed on than people can say: from each speaker a second of sound a second (5 s at
+once, for what a slow connection delivers late), from a channel as much as 16 talking at once,
+and no packet larger than stv.tf takes (1500 bytes for 20 ms). The rest is dropped. A channel
+that keeps sending too much (over 1000 packets dropped in 10 s) is left, as when kicked.
 
 The bot keeps no voice. This it does keep:
 
@@ -53,8 +59,8 @@ The bot keeps no voice. This it does keep:
   the server and the id registered there), until they opt back in. 100,000 at most; from one
   Mumble channel no more than 64 are kept, as its server could ask in any number of names.
 
-It leaves when told to, when it is moved, when the match ends or its invite is refused; in Discord
-also when the channel is empty. A Discord voice connection that drops has 5 s to come back.
+It leaves when told to, when it is moved, when the match ends or its invite is refused, or when
+a channel keeps sending more voice than people say; in Discord also when the channel is empty. A Discord voice connection that drops has 5 s to come back.
 
 What goes wrong in the bot is told to Sentry when `SENTRY_DSN` is set: the error and its stack,
 the name of the machine it runs on, the addresses of its last requests to stv.tf (they name
@@ -82,8 +88,8 @@ each Mumble channel's voice twice).
 ## Running
 
 It is one half of a pair: it only talks to stv.tf servers
-([stvtf-web](https://github.com/Arie/stvtf-web)) started with the same `STVTF_VOICE_KEY`, named in
-`STVTF_HOSTS`. The one at stv.tf is the author's; to run your own, run stvtf-web too.
+([stvtf-web](https://github.com/Arie/stvtf-web)) named in `STVTF_HOSTS`, each started with the
+key the bot has for it. The one at stv.tf is the author's; to run your own, run stvtf-web too.
 
 ```
 npm ci
@@ -93,8 +99,9 @@ DISCORD_TOKEN=… STVTF_VOICE_KEY=… STVTF_HOSTS=your.host npm start
 | setting | |
 |---|---|
 | `DISCORD_TOKEN` | the bot's token, from its Discord application; without, it is in Mumble only and never signs in to Discord |
-| `STVTF_VOICE_KEY` | the key the stv.tf servers were started with; required |
-| `STVTF_HOSTS` | the only hosts voice and the key are ever sent to, comma separated; required. Over https; plain http only to one named with it (`http://192.168.1.10:8080`, at a LAN) and to `localhost`. The first is where people link Steam and where the bot asks who they are, for matches on any of them, and where it has someone forgotten (`/stv unlink`), so it must be the one that holds the list of who is who (the one without `STVTF_VOICE_HOME`): only it needs the Discord application; all share the voice key |
+| `STVTF_VOICE_KEY` | the key the stv.tf servers were started with (their `STVTF_VOICE_KEY`), for every host that has none of its own; required unless every host has |
+| `STVTF_BOT_KEYS` | each host's own key (its `STVTF_BOT_KEY`), as `host=key` pairs with commas or spaces between (`stv.tf=…,na.stv.tf=…`), the host written as in `STVTF_HOSTS`. A key is sent to its own host only, so one that leaks from a host opens no other |
+| `STVTF_HOSTS` | the only hosts voice and a key are ever sent to, comma separated; required. Over https; plain http only to one named with it (`http://192.168.1.10:8080`, at a LAN) and to `localhost`. The first is where people link Steam and where the bot asks who they are, for matches on any of them: only it needs the Discord application |
 | `STVTF_STATE` | a file to keep the Discord channels it is in, to go back into them when it starts; without, it goes back into none |
 | `STVTF_MUMBLE_STATE` | a file to keep the Mumble channels it was kicked or moved out of or could not join, to stay out of them when it starts; without, it goes back into those too |
 | `STVTF_OPTOUT` | a file to keep who opted out; without, they are recorded again once it restarts. Each bot keeps its own: who opted out with one is not opted out with a second |
@@ -102,8 +109,9 @@ DISCORD_TOKEN=… STVTF_VOICE_KEY=… STVTF_HOSTS=your.host npm start
 | `STVTF_MUMBLE_CERTS` | the certificates it signs in to Mumble servers by: base64 of the certificates and then their keys (PEM), in the same order; without, it signs in by none |
 | `STVTF_MUMBLE` | `0` keeps it out of Mumble: for every bot but one, as each bot with Mumble on joins every channel stv.tf wants |
 | `STVTF_MUMBLE_ANYWHERE` | `1` lets it join a Mumble server on this machine or its network: for trying out, and at a LAN. stv.tf refuses such servers too, until it is started with the same setting |
+| `STVTF_OWN_HOSTS` | the public names or addresses of the machine it runs on, comma separated: it joins no Mumble server at their addresses (looked up when a server is joined, and kept 5 minutes), nor at those of its own network interfaces. In a container or behind NAT the interfaces do not have the public address, so name it here |
 
-Node 26 or later. Without the key or the hosts, or with a token Discord refuses, it says so and
+Node 26 or later. Without a key for each host or the hosts, or with a token Discord refuses, it says so and
 exits. Stopped (`SIGINT`, `SIGTERM`), it leaves its channels, posts what it still holds, and exits
 within 5 s. In Discord the bot is invited with the `bot` and `applications.commands` scopes and
 the View Channels, Connect, Send Messages and Change Nickname permissions; it uses no privileged
@@ -141,11 +149,14 @@ time, under that one's name (`stv.tf`; a second bot on the same server at once b
 certificates in. More bots on a server than certificates, and the rest sign in by none.
 Speakers are known by their certificate, or without one by who they are on that server, and put
 on players on the match's page. Whatever length of packet they send (10 to 60 ms) is regrouped
-into 20 ms without decoding. The server must be out on the internet, unless
-`STVTF_MUMBLE_ANYWHERE` is set. When the connection is lost (the server restarts, the network
+into 20 ms without decoding. The server must be out on the internet and not on the bot's own
+machine (`STVTF_OWN_HOSTS`), unless `STVTF_MUMBLE_ANYWHERE` is set. When no connection can be
+made the page says `Could not join: unreachable`, whatever went wrong (refused, no answer, no
+Mumble server there): which it was is in the bot's log only, so the bot cannot be used to find
+open ports. What a Mumble server itself answers (a wrong password, no such channel) is shown. When the connection is lost (the server restarts, the network
 fails) the bot joins again: after 2 s, then longer each time, for some 8 minutes. Kicked or
-moved, it stays out until it is asked in again on the page; also after a restart, with
-`STVTF_MUMBLE_STATE`.
+moved, or gone from a server that sent too much voice, it stays out until it is asked in again
+on the page; also after a restart, with `STVTF_MUMBLE_STATE`.
 
 ## At a LAN
 
@@ -169,7 +180,8 @@ and no ports (it only connects out). Secrets are read from `~/.config/stvtf/`:
 | `ghcr.token` | the registry token `bin/build` pushes with |
 | `ghcr-pull.token` | the registry token the host pulls with, if there is one |
 | `voice-bot.token` | the bot's token, from its Discord application |
-| `voice.key` | `openssl rand -hex 32`; the same key every stv.tf region is started with |
+| `bot-eu.key`, `bot-na.key`, `bot-au.key`, `bot-sea.key` | `openssl rand -hex 32` each; the key that stv.tf region is started with (`STVTF_BOT_KEY`), and the bot sends to it alone |
+| `voice.key` | the one key from before regions had their own, for a region whose file above is not there; not needed once all four are |
 
 | command | |
 |---|---|

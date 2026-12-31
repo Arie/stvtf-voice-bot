@@ -37,6 +37,8 @@ env:
   clear:
     # The first host is where people link Steam, and where the bot asks who a Discord user is.
     STVTF_HOSTS: stv.tf,na.stv.tf,au.stv.tf,sea.stv.tf
+    # The host the bot runs on: it joins no Mumble server there.
+    STVTF_OWN_HOSTS: new.fakkelbrigade.eu
     # The file listing the Discord channels the bot is in, so it rejoins them after a restart.
     STVTF_STATE: /data/discord.json
     # The file listing the Mumble channels the bot was sent out of or could not join, so it stays
@@ -48,6 +50,8 @@ env:
     SENTRY_ENVIRONMENT: production
   secret:
     - DISCORD_TOKEN
+    # Each host's key, as host=key pairs: one for every host in STVTF_HOSTS.
+    - STVTF_BOT_KEYS
     - STVTF_VOICE_KEY
     - SENTRY_DSN
     - STVTF_MUMBLE_CERTS

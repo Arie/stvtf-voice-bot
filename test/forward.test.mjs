@@ -327,16 +327,39 @@ test("the site staying away, what waits is no more than the delay's worth", asyn
   assert.ok(c.t - f.waiting[0].at <= 10_100);
 });
 
-test("however long the delay, what waits has a limit, and the oldest goes first", async () => {
+test("however long the delay, what waits has a limit in bytes, and the oldest goes first", async () => {
   const { fetch } = fake(() => ({ status: 503, text: "" }));
   const c = { t: 0 };
   const f = new Forwarder({ url: "u", key: "k", delay: 300, fetch, now: () => c.t, wait: () => new Promise(() => {}) });
+  const waits = () => f.waiting.reduce((n, w) => n + w.frames.reduce((m, frame) => m + frame.length, 0), 0);
+  // Small frames: a team's 200 s all waits, 60,000 frames of it.
   teamTalks(f, c, 1000);
   await tick();
   teamTalks(f, c, 199_000);
-  const frames = f.waiting.reduce((n, w) => n + w.frames.length, 0);
-  assert.ok(frames <= 30_000 && frames > 29_000, `${frames} frames wait`);
+  assert.ok(f.waiting.reduce((n, w) => n + w.frames.length, 0) > 59_000);
+  // The largest frames there are, 2000 characters each: no more than 8 MB of them.
+  const loud = Buffer.alloc(1500, 7);
+  for (const end = c.t + 100_000; c.t < end; c.t += 100) for (let i = 0; i < 5; i++) f.add(speaker, loud);
+  assert.ok(waits() <= 8 << 20 && waits() > (8 << 20) - 70_000, `${waits()} bytes wait`);
+  assert.equal(
+    waits(),
+    f.waiting.reduce((n, w) => n + w.size, 0),
+    "counted as it is",
+  );
   assert.ok(c.t - (f.waiting.at(-1)?.until ?? 0) <= 100, "the newest is kept");
+});
+
+test("a frame larger than stv.tf takes is not posted, nor does it cost the others their post", async () => {
+  const { posts, fetch } = fake();
+  const f = new Forwarder({ url: "u", key: "k", delay: 0, fetch });
+  f.add(speaker, Buffer.alloc(1500, 1));
+  f.add(speaker, Buffer.alloc(1501, 2));
+  f.add(speaker, Buffer.from([3]));
+  await f.flush();
+  assert.deepEqual(
+    posts.flatMap(p => p.body.frames).map(b => b.length),
+    [2000, 4],
+  );
 });
 
 test("a post that goes again says it is the same one, so stv.tf can tell it took it already", async () => {

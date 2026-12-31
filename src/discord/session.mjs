@@ -3,6 +3,7 @@
 // people are left in the channel, or when the match is gone. Of those who opted out it passes on
 // nothing: no voice, and neither their id nor their name.
 import { EndBehaviorType, VoiceConnectionStatus, entersState, joinVoiceChannel } from "@discordjs/voice";
+import { Caps } from "../stvtf/caps.mjs";
 import { Forwarder } from "../stvtf/forward.mjs";
 import { logOf } from "../log.mjs";
 import { OptOuts } from "../optout.mjs";
@@ -45,6 +46,8 @@ export class DiscordSession {
     this.log = logOf(`${o.channel.guild.name} → ${o.match.page}`, o.print);
     /** Logs that the bot joined the channel, and why it left. */
     this.logStatus = logOf(`${o.channel.guild.name} → ${o.match.page}`, o.print);
+    /** How much voice the channel may send. */
+    this.caps = new Caps();
     /** @type {Set<string>} Discord user ids heard. */
     this.heard = new Set();
     /** @type {Map<string, Promise<void>>} Each speaker's frames on their way to the forwarder, in order. */
@@ -110,7 +113,8 @@ export class DiscordSession {
 
   /** @param {string} id @param {Buffer} opus */
   #frame(id, opus) {
-    if (this.optouts.has(id)) return;
+    if (this.gone || this.optouts.has(id)) return;
+    if (!this.caps.admit(id, opus)) return void (this.caps.flooded && this.leave("too much voice"));
     // A speaker's Steam id is asked for at their first frame. Until it is known, their frames wait
     // in order.
     const before = this.frames.get(id) ?? Promise.resolve();

@@ -1,6 +1,6 @@
 // `/stv join`: the bot joins the caller's voice channel, for the match named in the link.
 import { ChannelType } from "discord.js";
-import { matchOf } from "../stvtf/match.mjs";
+import { keyFor, matchOf } from "../stvtf/match.mjs";
 import { named, noMentions, plain, reply } from "./messages.mjs";
 
 /**
@@ -13,7 +13,7 @@ import { named, noMentions, plain, reply } from "./messages.mjs";
 /**
  * @param {import("discord.js").ChatInputCommandInteraction} i
  * @param {{
- *   hosts: string[]; key: string; nick: string; defaultDelay: number;
+ *   hosts: string[]; keys: import("../stvtf/match.mjs").Keys; nick: string; defaultDelay: number;
  *   sessions: Map<string, Joined>; joining: Set<string>; kept: import("./kept.mjs").Kept;
  *   optouts: import("../optout.mjs").OptOuts; fetch?: typeof fetch;
  *   whoFor: (url: string) => import("./who.mjs").Who;
@@ -56,7 +56,7 @@ async function enter(o, guild, voice, match, delay) {
     channel: voice,
     match,
     delay,
-    key: o.key,
+    key: keyFor(o.keys, match.page),
     who: o.whoFor(match.whoUrl),
     optouts: o.optouts,
     onGone: why => {

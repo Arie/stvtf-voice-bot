@@ -4,7 +4,7 @@
 import { Client, GatewayIntentBits } from "discord.js";
 import { fault } from "../fault.mjs";
 import { OptOuts } from "../optout.mjs";
-import { homeOf } from "../stvtf/match.mjs";
+import { homeOf, keyFor } from "../stvtf/match.mjs";
 import { DEFAULT_DELAY, command, delayCommand, leaveCommand } from "./commands.mjs";
 import { joinCommand, rejoin } from "./join.mjs";
 import { Kept } from "./kept.mjs";
@@ -16,16 +16,16 @@ import { Who } from "./who.mjs";
 const NICK = "stv.tf ● recording";
 
 /**
- * Returns the Who that asks at a given URL: one Who is kept for each stv.tf origin.
- * @param {string} key @returns {(url: string) => Who}
+ * Returns the Who that asks at a given URL, with that host's key: one Who is kept for each stv.tf origin.
+ * @param {import("../stvtf/match.mjs").Keys} keys @returns {(url: string) => Who}
  */
-function whoCache(key) {
+function whoCache(keys) {
   /** @type {Map<string, Who>} By stv.tf origin. */
   const whos = new Map();
   return url => {
     const origin = new URL(url).origin;
     let who = whos.get(origin);
-    if (!who) whos.set(origin, (who = new Who({ url, key })));
+    if (!who) whos.set(origin, (who = new Who({ url, key: keyFor(keys, url) })));
     return who;
   };
 }
@@ -59,17 +59,17 @@ const newClient = () => new Client({ intents: [GatewayIntentBits.Guilds, Gateway
 
 /**
  * Signs in to Discord with `token` and takes `/stv` commands, for matches on `hosts` (voice goes
- * there with `key`); `onLoginFailed` is called if Discord rejects the token. Its `stop` leaves
+ * to each with its own key of `keys`); `onLoginFailed` is called if Discord rejects the token. Its `stop` leaves
  * every channel and signs out. With `state` set it says nothing in the channels, because it
  * rejoins them when started again.
- * @param {{ hosts: string[]; key: string; token: string; state?: string | null; optouts?: OptOuts; onLoginFailed: (e: Error) => void; client?: Client }} o
+ * @param {{ hosts: string[]; keys: import("../stvtf/match.mjs").Keys; token: string; state?: string | null; optouts?: OptOuts; onLoginFailed: (e: Error) => void; client?: Client }} o
  *   `state`: the file that lists the channels it is in, so it rejoins them after a restart;
  *   `optouts`: those who asked not to be recorded; `client` is for tests.
  * @returns {{ stop: (why: string) => Promise<void> }}
  */
 export function startDiscord({
   hosts,
-  key,
+  keys,
   token,
   state = null,
   optouts = new OptOuts(null),
@@ -82,7 +82,7 @@ export function startDiscord({
   /** @type {Parameters<typeof joinCommand>[1]} */
   const joinOptions = {
     hosts,
-    key,
+    keys,
     nick: NICK,
     defaultDelay: DEFAULT_DELAY,
     sessions,
@@ -90,7 +90,7 @@ export function startDiscord({
     optouts,
     // Servers where a join is in progress.
     joining: new Set(),
-    whoFor: whoCache(key),
+    whoFor: whoCache(keys),
     makeSession: o => new DiscordSession(o),
   };
 

@@ -234,3 +234,19 @@ test("the log says when it came into a channel, and why it left", async () => {
     "stvtf-voice-bot: G → https://stv.tf/w/m/: Leaving: channel empty",
   ]);
 });
+
+test("more voice than people say is dropped, and a channel that keeps sending it is left", async () => {
+  const w = world();
+  await w.c.join();
+  w.connection.receiver.speaking.emit("start", "1");
+  // No time passes: 5 s of it is a burst, the rest is too much.
+  for (let i = 0; i < 1000; i++) w.streams.get("1")?.emit("data", Buffer.from([0x78, i & 255]));
+  assert.deepEqual(w.gone, [], "dropped, and no more than that yet");
+  const posted = () => w.told.flatMap(t => t.frames ?? []).length;
+  await until(() => (void w.c.forwarder.flush(), posted() === 250));
+  for (let n = 0; n < 5; n++) await tick();
+  assert.equal(posted(), 250, "what was within the burst");
+  for (let i = 0; i < 1000; i++) w.streams.get("1")?.emit("data", Buffer.from([0x78, i & 255]));
+  assert.deepEqual(w.gone, ["too much voice"]);
+  await w.c.leave("done");
+});
