@@ -404,7 +404,8 @@ test("a packet larger than voice is, is not passed on", async () => {
   );
 });
 
-test("a server that keeps sending more voice than people say is left, and stays left", async () => {
+test("a server that keeps sending more voice than people say is left, and stays left", async t => {
+  t.mock.timers.enable({ apis: ["Date"], now: Date.now() });
   const w = await joined();
   // No time passes: 5 s of it is a burst, the rest is too much.
   for (let n = 0; n < 2000; n++) w.server().send("UDPTunnel", voiceOf(Buffer.from([0x78, n & 255])));
