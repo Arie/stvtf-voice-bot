@@ -2,4 +2,6 @@
 # Build the bot's image and push it to GHCR, tagged with the commit.
 set -euo pipefail
 cd "$(dirname "$0")/.."
+# The token that may push: hosts get one that only pulls (.kamal/secrets).
+export STVTF_PUSH=1
 exec kamal build push "$@"

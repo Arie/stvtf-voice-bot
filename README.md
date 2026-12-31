@@ -138,7 +138,8 @@ and no ports (it only connects out). Secrets are read from `~/.config/stvtf/`:
 
 | file | |
 |---|---|
-| `ghcr.token` | the registry token stv.tf deploys with |
+| `ghcr.token` | the registry token `bin/build` pushes with |
+| `ghcr-pull.token` | the registry token the host pulls with, if there is one |
 | `voice-bot.token` | the bot's token, from its Discord application |
 | `voice.key` | `openssl rand -hex 32`; the same key every stv.tf region is started with |
 
