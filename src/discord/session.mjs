@@ -1,9 +1,11 @@
 // The bot in one voice channel: it receives each speaker's Opus as Discord sends it and hands it,
 // with who they are on Steam, to the match's forwarder. It leaves when told, when moved, when no
-// people are left in the channel, or when the match is gone.
+// people are left in the channel, or when the match is gone. Of those who opted out it passes on
+// nothing: no voice, and neither their id nor their name.
 import { EndBehaviorType, VoiceConnectionStatus, entersState, joinVoiceChannel } from "@discordjs/voice";
 import { Forwarder } from "../stvtf/forward.mjs";
 import { logOf } from "../log.mjs";
+import { OptOuts } from "../optout.mjs";
 import { STATE, postStatus } from "../stvtf/status.mjs";
 
 // How often batched frames are flushed, how long joining may take, how often stv.tf is told the
@@ -18,6 +20,7 @@ export class DiscordSession {
    * @param {{
    *   channel: import("discord.js").VoiceBasedChannel; match: { voice: string; page: string; invite: string | null };
    *   delay: number; key: string; who: Pick<import("./who.mjs").Who, "peek" | "lookup">; onGone: (why: string) => Promise<unknown> | void;
+   *   optouts?: OptOuts;
    *   fetch?: typeof fetch; voice?: { joinVoiceChannel: typeof joinVoiceChannel; entersState: typeof entersState };
    *   print?: (line: string) => void;
    * }} o `fetch`, `voice` and `print` are for tests.
@@ -25,6 +28,8 @@ export class DiscordSession {
   constructor(o) {
     this.o = o;
     this.channel = o.channel;
+    /** Those who asked not to be recorded. */
+    this.optouts = o.optouts ?? new OptOuts(null);
     this.forwarder = new Forwarder({
       url: o.match.voice,
       key: o.key,
@@ -96,7 +101,7 @@ export class DiscordSession {
 
   /** @param {string} id A Discord user id, the first time they talk. */
   #hear(id) {
-    if (this.heard.has(id) || !this.connection) return;
+    if (this.heard.has(id) || !this.connection || this.optouts.has(id)) return;
     this.heard.add(id);
     const stream = this.connection.receiver.subscribe(id, { end: { behavior: EndBehaviorType.Manual } });
     stream.on("data", (/** @type {Buffer} */ opus) => this.#frame(id, opus));
@@ -105,31 +110,41 @@ export class DiscordSession {
 
   /** @param {string} id @param {Buffer} opus */
   #frame(id, opus) {
+    if (this.optouts.has(id)) return;
     // A speaker's Steam id is asked for at their first frame. Until it is known, their frames wait
     // in order.
     const before = this.frames.get(id) ?? Promise.resolve();
     const then = before.then(async () => {
       const steamid = this.o.who.peek(id) ?? (await this.o.who.lookup(id));
+      // Opted out while that was asked.
+      if (this.optouts.has(id)) return;
       const member = this.channel.guild.members.cache.get(id);
       this.forwarder.add({ steamid, id, name: member?.displayName ?? "someone" }, opus);
     });
     this.frames.set(id, then);
   }
 
+  /** The people in the channel now, without those who opted out. */
+  #recorded() {
+    return [...this.channel.members.values()].filter(m => !m.user.bot && !this.optouts.has(m.id));
+  }
+
   /** Those in the channel now who have no Steam link, by display name. */
   async unlinked() {
     const out = [];
-    for (const m of this.channel.members.values())
-      if (!m.user.bot && !(await this.o.who.lookup(m.id))) out.push(m.displayName);
+    for (const m of this.#recorded()) if (!(await this.o.who.lookup(m.id))) out.push(m.displayName);
     return out;
+  }
+
+  /** `id` opted out or back in: if they are here, stv.tf is told who is here now. @param {string} id */
+  changed(id) {
+    if (this.channel.members.has(id)) this.reportStatus();
   }
 
   /** Tells stv.tf the status and who is in the channel, so the page can match them to players. */
   reportStatus() {
     if (this.gone) return;
-    const people = [...this.channel.members.values()]
-      .filter(m => !m.user.bot)
-      .map(m => ({ id: m.id, name: m.displayName }));
+    const people = this.#recorded().map(m => ({ id: m.id, name: m.displayName }));
     const status = `${this.channel.name} · ${people.length}`;
     // A channel where nobody talks sends no voice posts, so this answer is how it learns that the
     // match is gone.

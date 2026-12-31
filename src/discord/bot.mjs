@@ -3,11 +3,13 @@
 // to a player by the Steam account they linked to Discord on stv.tf. One channel per server.
 import { Client, GatewayIntentBits } from "discord.js";
 import { fault } from "../fault.mjs";
+import { OptOuts } from "../optout.mjs";
 import { homeOf } from "../stvtf/match.mjs";
 import { DEFAULT_DELAY, command, delayCommand, leaveCommand } from "./commands.mjs";
 import { joinCommand, rejoin } from "./join.mjs";
 import { Kept } from "./kept.mjs";
 import { reply } from "./messages.mjs";
+import { privacyCommand } from "./privacy.mjs";
 import { DiscordSession } from "./session.mjs";
 import { Who } from "./who.mjs";
 
@@ -46,6 +48,10 @@ async function onCommand(i, o, sessions) {
       return;
     case "link":
       return reply(i, `Link Steam: ${homeOf(o.hosts)}/voice/link`);
+    case "unlink":
+    case "optout":
+    case "optin":
+      return privacyCommand(i, o);
   }
 }
 
@@ -56,12 +62,20 @@ const newClient = () => new Client({ intents: [GatewayIntentBits.Guilds, Gateway
  * there with `key`); `onLoginFailed` is called if Discord rejects the token. Its `stop` leaves
  * every channel and signs out. With `state` set it says nothing in the channels, because it
  * rejoins them when started again.
- * @param {{ hosts: string[]; key: string; token: string; state?: string | null; onLoginFailed: (e: Error) => void; client?: Client }} o
+ * @param {{ hosts: string[]; key: string; token: string; state?: string | null; optouts?: OptOuts; onLoginFailed: (e: Error) => void; client?: Client }} o
  *   `state`: the file that lists the channels it is in, so it rejoins them after a restart;
- *   `client` is for tests.
+ *   `optouts`: those who asked not to be recorded; `client` is for tests.
  * @returns {{ stop: (why: string) => Promise<void> }}
  */
-export function startDiscord({ hosts, key, token, state = null, onLoginFailed, client = newClient() }) {
+export function startDiscord({
+  hosts,
+  key,
+  token,
+  state = null,
+  optouts = new OptOuts(null),
+  onLoginFailed,
+  client = newClient(),
+}) {
   const kept = new Kept(state);
   /** @type {Map<string, DiscordSession>} The bot's session in each server, by server id. */
   const sessions = new Map();
@@ -73,6 +87,7 @@ export function startDiscord({ hosts, key, token, state = null, onLoginFailed, c
     defaultDelay: DEFAULT_DELAY,
     sessions,
     kept,
+    optouts,
     // Servers where a join is in progress.
     joining: new Set(),
     whoFor: whoCache(key),

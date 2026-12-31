@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { EventEmitter } from "node:events";
 import { test } from "node:test";
 import { DiscordSession } from "../src/discord/session.mjs";
+import { OptOuts } from "../src/optout.mjs";
 import { fetchOf, stand, tick, until } from "./stand.mjs";
 
 /** A made-up Discord voice channel, its server, and the bot's voice connection to it. */
@@ -29,7 +30,7 @@ function world() {
       this.destroyed = true;
     },
   });
-  /** @type {{ status?: string; state?: string; channel?: string; frames?: string[]; left?: boolean }[]} */
+  /** @type {{ status?: string; state?: string; channel?: string; frames?: string[]; left?: boolean; people?: { id: string; name: string }[] }[]} */
   const told = [];
   /** What stv.tf answers. */
   const answers = { status: 204 };
@@ -39,6 +40,9 @@ function world() {
   });
   /** @type {string[]} */
   const gone = [];
+  /** @type {string[]} Whom stv.tf was asked the Steam account of. */
+  const lookedUp = [];
+  const optouts = new OptOuts(null);
   /** @type {string[]} What it logged. */
   const printed = [];
   const c = new DiscordSession({
@@ -46,13 +50,14 @@ function world() {
     match: { voice: "https://stv.tf/w/m/voice", page: "https://stv.tf/w/m/", invite: "inv" },
     delay: 90,
     key: "k",
-    who: { peek: () => null, lookup: async () => null },
+    who: { peek: () => null, lookup: async id => (lookedUp.push(id), null) },
+    optouts,
     onGone: why => void gone.push(why),
     print: line => void printed.push(line),
     fetch,
     voice: { joinVoiceChannel: stand(() => connection), entersState: stand(async () => {}) },
   });
-  return { c, channel, members, member, connection, streams, told, gone, answers, printed };
+  return { c, channel, members, member, connection, streams, told, gone, answers, printed, optouts, lookedUp };
 }
 
 test("a voice connection's error leaves that channel, and nothing else", async () => {
@@ -79,6 +84,42 @@ test("what stv.tf is told says which channel it is of", async () => {
       ["left", "42"],
     ],
   );
+});
+
+test("of someone who opted out nothing is passed on: no voice, no id, no name; opted back in, they are heard", async () => {
+  const w = world();
+  w.members.set("7", w.member("7", "coach"));
+  w.optouts.add("7");
+  await w.c.join();
+  const speak = (/** @type {string} */ id) => {
+    w.connection.receiver.speaking.emit("start", id);
+    w.streams.get(id)?.emit("data", Buffer.from([1, 2, 3]));
+  };
+  speak("7");
+  speak("1");
+  assert.equal(w.streams.has("7"), false, "their voice is not even asked of Discord");
+  assert.deepEqual(await w.c.unlinked(), ["arie"]);
+  // Opting out while talking: what comes from then on is dropped.
+  w.optouts.add("1");
+  w.c.changed("1");
+  speak("1");
+  await tick();
+  await w.c.forwarder.flush();
+  assert.deepEqual(w.lookedUp, ["1", "1"], "stv.tf is not asked who they are");
+  const sent = JSON.stringify(w.told);
+  assert.ok(!sent.includes('"7"') && !sent.includes("coach"), sent);
+  assert.equal(w.told.filter(t => t.frames).flatMap(t => t.frames).length, 1, "what arie said before opting out");
+  const last = w.told.findLast(t => t.people);
+  assert.deepEqual([last?.status, last?.people], ["General · 0", []]);
+  w.optouts.remove("7");
+  w.c.changed("7");
+  w.c.changed("99");
+  speak("7");
+  await tick();
+  await w.c.forwarder.flush();
+  assert.deepEqual(w.told.findLast(t => t.people)?.people, [{ id: "7", name: "coach" }]);
+  assert.equal(w.told.filter(t => t.frames).length, 2);
+  w.c.leave("done");
 });
 
 test("dragged to another channel, it leaves rather than record there", async () => {

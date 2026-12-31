@@ -6,8 +6,10 @@ import { start } from "../src/start.mjs";
 function started(over) {
   /** @type {string[]} */
   const did = [];
-  const part = (/** @type {string} */ name) => () => (
+  const optouts = new Set();
+  const part = (/** @type {string} */ name) => (/** @type {{ optouts?: unknown }} */ o) => (
     did.push(name),
+    optouts.add(o.optouts),
     { stop: async (/** @type {string} */ why) => void did.push(`${name} stopped: ${why}`) }
   );
   const bot = start(
@@ -19,18 +21,21 @@ function started(over) {
       anywhere: false,
       state: null,
       mumbleState: null,
+      optout: null,
       certs: [],
       ...over,
     },
     { discord: part("discord"), mumble: part("mumble") },
     () => {},
   );
-  return { did, bot };
+  return { did, bot, optouts };
 }
 
 test("it is in Discord and in Mumble, and stopping stops both", async () => {
-  const { did, bot } = started({});
+  const { did, bot, optouts } = started({});
   assert.deepEqual(did.sort(), ["discord", "mumble"]);
+  assert.equal(optouts.size, 1, "who opted out in the one is not recorded in the other's list either");
+  assert.ok(!optouts.has(undefined));
   await bot.stop("restarting");
   assert.deepEqual(did.slice(2).sort(), ["discord stopped: restarting", "mumble stopped: restarting"]);
 });

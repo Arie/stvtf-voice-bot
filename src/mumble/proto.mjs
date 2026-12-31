@@ -49,7 +49,12 @@ const FIELDS = {
     15: ["hash", "string"],
     19: ["recording", "bool"],
   },
-  TextMessage: { 1: ["actor", "uint"], 3: ["channel_id", "uint[]"], 5: ["message", "string"] },
+  TextMessage: {
+    1: ["actor", "uint"],
+    2: ["session", "uint[]"],
+    3: ["channel_id", "uint[]"],
+    5: ["message", "string"],
+  },
   PermissionDenied: { 4: ["reason", "string"], 5: ["type", "uint"] },
 };
 
@@ -67,7 +72,7 @@ const FIELDS = {
  *   session?: number; name?: string; user_id?: number; channel_id?: number; self_mute?: boolean;
  *   self_deaf?: boolean; comment?: string; hash?: string; recording?: boolean;
  * }} UserState
- * @typedef {{ actor?: number; channel_id?: number[]; message?: string }} TextMessage
+ * @typedef {{ actor?: number; session?: number[]; channel_id?: number[]; message?: string }} TextMessage
  * @typedef {{ reason?: string; type?: number }} PermissionDenied
  * @typedef {{
  *   Version: Version; Authenticate: Authenticate; Ping: Ping; Reject: Reject; ServerSync: ServerSync;

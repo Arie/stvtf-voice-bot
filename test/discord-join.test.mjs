@@ -3,11 +3,13 @@ import { test } from "node:test";
 import { mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { MessageFlags } from "discord.js";
 import { joinCommand, rejoin } from "../src/discord/join.mjs";
 import { Kept } from "../src/discord/kept.mjs";
+import { OptOuts } from "../src/optout.mjs";
 import { stand, tick } from "./stand.mjs";
 
-/** What the bot said, and where. @typedef {[string, { content: string; allowedMentions?: { parse: string[] } } | undefined]} Said */
+/** What the bot said, and where. @typedef {[string, { content: string; allowedMentions?: { parse: string[] }; flags?: number } | undefined]} Said */
 /** @typedef {Parameters<typeof joinCommand>[1]} Options */
 /** @typedef {import("../src/discord/join.mjs").Joined & { o: Parameters<Options["makeSession"]>[0] }} Made */
 
@@ -44,6 +46,7 @@ function world({ deferReply = async () => {}, unlinked = async () => ["arie"] } 
     sessions: new Map(),
     joining: new Set(),
     kept: new Kept(null),
+    optouts: new OptOuts(null),
     whoFor: () => stand({}),
     makeSession: c =>
       (made = {
@@ -64,7 +67,7 @@ test("it says it is recording before it knows who is not linked, then says that"
   const w = world({ unlinked: () => new Promise(r => (known = r)) });
   const joined = joinCommand(w.i, w.o);
   await tick();
-  assert.match(w.said.find(s => s[0] === "edit")?.[1]?.content ?? "", /Recording/);
+  assert.match(w.said.find(s => s[0] === "edit")?.[1]?.content ?? "", /Recording.*`\/stv optout` to opt out/);
   known(["arie"]);
   await joined;
   assert.match(JSON.stringify(w.said.at(-1)), /Not linked: arie/);
@@ -96,6 +99,20 @@ test("what it says in a channel mentions nobody, whatever names are in it", asyn
   await tick();
   for (const kind of ["follow", "channel"])
     assert.deepEqual(w.said.find(s => s[0] === kind)?.[1]?.allowedMentions, { parse: [] }, kind);
+});
+
+test("a name's markdown is not rendered in what it says: no link from the bot, and none previewed", async () => {
+  const name = "[free skins](https://evil.tld) **x** `y`";
+  const w = world({ unlinked: async () => [name, "# big"] });
+  await joinCommand(w.i, w.o);
+  w.made().o.onGone(`/stv leave by ${name}`);
+  await tick();
+  const escaped = "\\[free skins](https://evil.tld) \\*\\*x\\*\\* \\`y\\`";
+  const follow = w.said.find(s => s[0] === "follow")?.[1];
+  const left = w.said.find(s => s[0] === "channel")?.[1];
+  assert.equal(follow?.content, `Not linked: ${escaped}, \\# big (\`/stv link\`)`);
+  assert.equal(left?.content, `Left: /stv leave by ${escaped}`);
+  for (const m of [follow, left]) assert.equal(m?.flags, MessageFlags.SuppressEmbeds);
 });
 
 test("a join that fails says nothing of leaving a channel it was never in", async () => {

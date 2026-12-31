@@ -5,7 +5,7 @@ const MAX_NAME = 128,
   MAX_USERS = 5000,
   MAX_CHANNELS = 5000;
 
-/** @typedef {{ session: number; name: string; channel: number; id: string }} Person */
+/** Someone on the server; `quiet`: they asked not to be recorded, this visit. @typedef {{ session: number; name: string; channel: number; id: string; quiet?: boolean }} Person */
 
 export class ServerState {
   /** @type {Map<number, Person>} By session. */

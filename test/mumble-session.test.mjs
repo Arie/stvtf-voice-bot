@@ -5,6 +5,7 @@ import { Identities, identitiesOf } from "../src/mumble/certs.mjs";
 import { tlsOptions } from "../src/mumble/client.mjs";
 import { nameOf } from "../src/mumble/job.mjs";
 import { startSession } from "../src/mumble/session.mjs";
+import { OptOuts } from "../src/optout.mjs";
 import { fake, lookupOf, welcomeIn } from "./fake-mumble.mjs";
 import { fetchOf, tick, until } from "./stand.mjs";
 
@@ -208,6 +209,84 @@ test("how it goes is logged when it changes, and the key never", async () => {
     w.logged.every(l => l.startsWith("stvtf-voice-bot: mumble:mumble.example:Team_Comms → https://stv.tf/w/m1/")),
   );
   assert.ok(!w.logged.join("\n").includes("Bearer"));
+});
+
+test("someone who tells it optout is not recorded, here or the next time; optin, and they are again", async () => {
+  const optouts = new OptOuts(null);
+  /** @type {{ id: string; name: string }[][]} */
+  const people = [];
+  const w = session({}, { optouts, forget: async () => true });
+  const s2 = startSession(job({ match: "m2" }), (state, text, there) => void people.push(there ?? []), {
+    key: "k",
+    lookup: lookupOf(["93.184.216.34"]),
+    connect: () => (w.servers.push(fake()), w.server().connect()),
+    fetch: fetchOf(async () => ({ ok: true, status: 200, text: async () => "ok" })),
+    print: () => {},
+    optouts,
+  });
+  await until(() => w.servers.length === 2);
+  w.servers.forEach(welcomeIn);
+  await until(() => w.statuses.length && people.length);
+  const [server] = w.servers;
+  assert.match(server.sent("TextMessage")[0].message ?? "", /^Recording for .* · opt out: !optout$/);
+  server.send("TextMessage", { actor: 9, channel_id: [5], message: "<p>!optout</p>" });
+  await until(() => w.statuses.at(-1) === "Team Comms · 0");
+  assert.deepEqual(server.sent("TextMessage").at(-1), { session: [9], message: "Opted out" });
+  assert.equal(optouts.has("mumble:cert:abc"), true, "by their certificate");
+  talk(server, 4);
+  for (let n = 0; n < 10; n++) await tick();
+  assert.equal(w.posts.length, 0);
+  // The same person in another match's channel: known there by their certificate.
+  talk(w.servers[1], 4);
+  for (let n = 0; n < 10; n++) await tick();
+  assert.equal(w.posts.length, 0);
+  server.send("TextMessage", { actor: 9, session: [2], message: "hello" });
+  server.send("TextMessage", { actor: 9, session: [2], message: "optin" });
+  await until(() => w.statuses.at(-1) === "Team Comms · 1");
+  assert.deepEqual(server.sent("TextMessage").at(-1), { session: [9], message: "Opted in" });
+  talk(server, 5);
+  await until(() => w.posts.length);
+  assert.equal(w.posts.flatMap(p => p.frames).length, 5);
+  await Promise.all([w.s.leave("done"), s2.leave("done")]);
+});
+
+test("someone with no certificate opts out for as long as they stay; whoever comes after them is recorded", async () => {
+  const optouts = new OptOuts(null);
+  const w = session({}, { optouts, forget: async () => true });
+  await until(() => w.servers.length);
+  welcomeIn(w.server());
+  await until(() => w.statuses.length);
+  w.server().send("UserState", { session: 11, name: "guest", channel_id: 5 });
+  w.server().send("TextMessage", { actor: 11, session: [2], message: "optout" });
+  await until(() => w.server().sent("TextMessage").at(-1)?.message === "Opted out");
+  assert.equal(optouts.has("mumble:mumble.example:session:11"), false, "nothing to know them by is kept");
+  const talks = () => {
+    for (let i = 0; i < 5; i++) w.server().send("UDPTunnel", Buffer.from([0x80, 11, i, 2, 0x78, i]));
+  };
+  talks();
+  for (let n = 0; n < 10; n++) await tick();
+  assert.equal(w.posts.length, 0);
+  w.server().send("UserRemove", { session: 11 });
+  w.server().send("UserState", { session: 11, name: "other", channel_id: 5 });
+  talks();
+  await until(() => w.posts.length);
+  await w.s.leave("done");
+});
+
+test("someone who tells it unlink is forgotten at stv.tf, by who they are there", async () => {
+  /** @type {string[]} */
+  const forgotten = [];
+  const w = session({}, { optouts: new OptOuts(null), forget: async id => (forgotten.push(id), id.includes("abc")) });
+  await until(() => w.servers.length);
+  welcomeIn(w.server());
+  await until(() => w.statuses.length);
+  w.server().send("UserState", { session: 11, name: "guest", channel_id: 5, user_id: 4 });
+  w.server().send("TextMessage", { actor: 9, session: [2], message: "unlink" });
+  await until(() => w.server().sent("TextMessage").at(-1)?.message === "Unlinked");
+  w.server().send("TextMessage", { actor: 11, session: [2], message: "unlink" });
+  await until(() => w.server().sent("TextMessage").at(-1)?.message === "Failed");
+  assert.deepEqual(forgotten, ["mumble:cert:abc", "mumble:mumble.example:user:4"]);
+  await w.s.leave("done");
 });
 
 test("what stv.tf is told says where the bot is: in, out again, or never in", async () => {
