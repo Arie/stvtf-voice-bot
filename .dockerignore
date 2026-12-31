@@ -3,7 +3,6 @@ node_modules
 .env
 test
 script
-.githooks
 eslint.config.mjs
 .prettierrc.json
 .hadolint.yaml

@@ -22,7 +22,7 @@ const TASKS = {
   eslint: { section: "checks", cmd: "npm run --silent lint", fix: "npm run --silent lint -- --fix", needs: [NPM] },
   prettier: { section: "checks", cmd: "npm run --silent format:check", fix: "npm run --silent format", needs: [NPM] },
   tsc: { section: "checks", cmd: "npm run --silent typecheck", needs: [NPM] },
-  shellcheck: { section: "checks", cmd: "shellcheck bin/build bin/deploy script/test .githooks/pre-commit" },
+  shellcheck: { section: "checks", cmd: "shellcheck bin/build bin/deploy script/test" },
   hadolint: { section: "checks", cmd: "hadolint Dockerfile" },
   actionlint: { section: "checks", cmd: "actionlint" },
   zizmor: { section: "checks", cmd: "zizmor --offline --quiet .github" },
