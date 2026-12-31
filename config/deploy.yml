@@ -22,6 +22,11 @@ servers:
     proxy: false
     options:
       memory: 256m
+      # It needs no capabilities, and writes only to its volume.
+      cap-drop: ALL
+      security-opt: no-new-privileges
+      read-only: true
+      pids-limit: 256
 
 primary_role: bot
 
