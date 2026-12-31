@@ -79,3 +79,12 @@ test("a channel that keeps sending too much is flooded; a burst now and then is 
   passed(caps, "a", 300);
   assert.equal(caps.flooded, true);
 });
+
+test("the system clock set back costs nobody their voice", t => {
+  let wall = 1_000_000;
+  t.mock.method(Date, "now", () => wall);
+  const caps = new Caps();
+  assert.equal(passed(caps, "a", 1), 1);
+  wall -= 60_000;
+  assert.equal(passed(caps, "a", 100), 100);
+});

@@ -407,3 +407,17 @@ test("what is said while a post waits to go again is not added to it: stv.tf may
     ],
   );
 });
+
+test("the system clock set back does not make a post earlier than it was said", async t => {
+  let wall = 1_000_000;
+  t.mock.method(Date, "now", () => wall);
+  const { posts, fetch } = fake(n => {
+    wall -= 60_000;
+    return n === 1 ? { status: 503, text: "restarting" } : { status: 200, text: "ok" };
+  });
+  const f = new Forwarder({ url: "u", key: "k", delay: 90, fetch, wait: async () => {} });
+  for (let i = 0; i < 5; i++) f.add(speaker, Buffer.from([i]));
+  await f.flush();
+  assert.equal(posts.length, 2);
+  assert.ok(posts[1].body.late >= 0, `late ${posts[1].body.late}`);
+});

@@ -8,6 +8,7 @@
 // MAX_WAITING_BYTES, and a frame larger than stv.tf takes. A post refused for another reason (too
 // many speakers, malformed) is dropped.
 import { randomBytes } from "node:crypto";
+import { monotonic } from "../clock.mjs";
 import { discard } from "../http.mjs";
 import { MAX_FRAME_BYTES } from "./caps.mjs";
 import { REFUSED } from "./status.mjs";
@@ -54,7 +55,7 @@ export class Forwarder {
     this.onStop = o.onStop ?? (() => {});
     this.onAnswer = o.onAnswer ?? (() => {});
     /** The clock (ms), and a wait on it. */
-    this.now = o.now ?? Date.now;
+    this.now = o.now ?? monotonic;
     this.wait = o.wait ?? (ms => new Promise(r => setTimeout(r, ms)));
     /** Whether it takes no more frames. */
     this.stopped = false;

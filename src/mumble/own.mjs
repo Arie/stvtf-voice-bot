@@ -5,6 +5,7 @@
 import dns from "node:dns/promises";
 import net from "node:net";
 import os from "node:os";
+import { monotonic } from "../clock.mjs";
 
 // How long the names' addresses are kept before they are looked up again.
 const KEPT_MS = 300_000;
@@ -23,7 +24,7 @@ export class Own {
     /** @type {import("./address.mjs").Lookup} */
     this.lookup = o.lookup ?? dns.lookup;
     this.interfaces = o.interfaces ?? os.networkInterfaces;
-    this.now = o.now ?? Date.now;
+    this.now = o.now ?? monotonic;
   }
 
   /**

@@ -1,6 +1,7 @@
 // Looks up the Steam account a Discord user linked on stv.tf (GET /voice/who). A known account
 // is kept. For someone not linked it asks again after a minute, because they may link meanwhile.
 
+import { monotonic } from "../clock.mjs";
 import { discard } from "../http.mjs";
 
 const ASK_AGAIN_MS = 60_000,
@@ -9,7 +10,7 @@ const ASK_AGAIN_MS = 60_000,
 export class Who {
   /** @param {{ url: string; key: string; fetch?: typeof fetch; now?: () => number }} o */
   constructor(o) {
-    this.o = { fetch, now: Date.now, ...o };
+    this.o = { fetch, now: monotonic, ...o };
     /** @type {Map<string, { steamid: string | null; at: number }>} */
     this.known = new Map();
     /** @type {Map<string, Promise<string | null>>} */

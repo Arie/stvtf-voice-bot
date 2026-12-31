@@ -3,6 +3,7 @@
 // bursts for what a slow connection delivers at once. What is over, or larger than a packet of
 // voice is, is dropped. A channel that keeps sending too much is one to leave (`flooded`): a
 // Mumble server can be anyone's, and may send anything.
+import { monotonic } from "../clock.mjs";
 import { opusDuration } from "../mumble/voice.mjs";
 
 /** The largest packet of 20 ms that stv.tf takes (2000 characters of base64), in bytes. */
@@ -46,7 +47,7 @@ class Bucket {
 
 export class Caps {
   /** @param {{ maxBytes?: number; now?: () => number }} [o] `maxBytes`: the largest packet taken. */
-  constructor({ maxBytes = MAX_FRAME_BYTES, now = Date.now } = {}) {
+  constructor({ maxBytes = MAX_FRAME_BYTES, now = monotonic } = {}) {
     this.maxBytes = maxBytes;
     this.now = now;
     this.all = new Bucket(SPEAKER_MS * SPEAKERS, SPEAKER_BURST_MS * SPEAKERS, now());
