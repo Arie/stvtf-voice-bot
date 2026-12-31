@@ -17,6 +17,7 @@ function started(over) {
       token: "t",
       mumble: true,
       anywhere: false,
+      ownHosts: [],
       state: null,
       mumbleState: null,
       certs: [],

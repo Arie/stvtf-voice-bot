@@ -257,7 +257,7 @@ test("a server that stays away is tried a number of times, then said to have fai
     w.server().socket?.destroy();
   }
   assert.deepEqual(w.states, ["in", "connecting", "failed"]);
-  assert.match(w.statuses.at(-1) ?? "", /^Could not join: connection /);
+  assert.equal(w.statuses.at(-1), "Could not join: unreachable");
   assert.deepEqual(waits.slice(0, 6), [2000, 4000, 8000, 16000, 30000, 30000]);
   assert.equal(waits.length, w.servers.length - 1);
 });
@@ -336,4 +336,39 @@ test("a server that keeps sending more voice than people say is left, and stays 
   assert.equal(w.posts.flatMap(p => p.frames).length, 250, "what was within the burst");
   assert.equal(w.servers.length, 1, "it does not join again");
   await w.s.leave("done");
+});
+
+test("how a connection failed is in the log, and the page is told one thing for all", async () => {
+  /** @type {((w: ReturnType<typeof session>) => void)[]} Refused, closed at once, and no Mumble server there. */
+  const ways = [
+    w => w.server().socket?.destroy(new Error("connect ECONNREFUSED 93.184.216.34:64738")),
+    w => w.server().socket?.destroy(),
+    w => w.server().socket?.emit("data", Buffer.from([0, 1, 0xff, 0xff, 0xff, 0xff])),
+  ];
+  /** @type {(string | undefined)[]} */
+  const logs = [];
+  for (const fail of ways) {
+    const w = session();
+    await until(() => w.servers.length);
+    fail(w);
+    await until(() => w.states.length);
+    assert.deepEqual([w.states, w.statuses], [["failed"], ["Could not join: unreachable"]]);
+    logs.push(w.logged.find(l => l.includes("Could not join") && !l.includes("unreachable")));
+    await w.s.leave("done");
+  }
+  assert.match(logs[0] ?? "", /Could not join: connection failed \(connect ECONNREFUSED/);
+  assert.match(logs[1] ?? "", /Could not join: connection /);
+  assert.match(logs[2] ?? "", /Could not join: bad reply/);
+  // What only a Mumble server says stays as it is.
+  const w = session();
+  await until(() => w.servers.length);
+  w.server().send("Reject", { type: 4, reason: "Wrong server password" });
+  await until(() => w.states.length);
+  assert.deepEqual(w.statuses, ["Could not join: Wrong server password"]);
+});
+
+test("a server on the bot's own machine is not joined", async () => {
+  const w = session({}, { own: { has: async ip => ip === "93.184.216.34" } });
+  await until(() => w.states.length);
+  assert.deepEqual([w.states, w.statuses, w.servers.length], [["failed"], ["Could not join: own address"], 0]);
 });

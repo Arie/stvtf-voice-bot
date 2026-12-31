@@ -6,12 +6,12 @@ import { startSession } from "./session.mjs";
 
 /**
  * Asks each of `hosts` which channels are wanted and joins them, each with its own key of `keys`. `anywhere`: a
- * server may be on this machine or its network. `identities`: the bot's certificates. `ended`:
+ * server may be on this machine or its network. `own`: this machine's addresses, where none is joined. `identities`: the bot's certificates. `ended`:
  * the channels it stays out of. Its `stop` leaves every channel.
- * @param {{ hosts: string[]; keys: import("../stvtf/match.mjs").Keys; anywhere: boolean; identities?: import("./certs.mjs").Identities; ended?: import("./ended.mjs").Ended }} o
+ * @param {{ hosts: string[]; keys: import("../stvtf/match.mjs").Keys; anywhere: boolean; own?: import("./own.mjs").Own; identities?: import("./certs.mjs").Identities; ended?: import("./ended.mjs").Ended }} o
  * @returns {{ stop: (why: string) => Promise<unknown> }}
  */
-export function startMumble({ hosts, keys, anywhere, identities, ended }) {
+export function startMumble({ hosts, keys, anywhere, own, identities, ended }) {
   const pollers = hosts.map(host => {
     const origin = originOf(host);
     const key = keyFor(keys, origin);
@@ -19,7 +19,7 @@ export function startMumble({ hosts, keys, anywhere, identities, ended }) {
       origin,
       key,
       ended,
-      start: (job, onStatus) => startSession(job, onStatus, { key, anywhere, identities }),
+      start: (job, onStatus) => startSession(job, onStatus, { key, anywhere, own, identities }),
     });
   });
   for (const poller of pollers) poller.run();

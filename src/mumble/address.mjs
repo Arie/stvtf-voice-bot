@@ -1,6 +1,6 @@
 // Decides whether a Mumble server may be joined: only one with a public internet address, unless
-// STVTF_MUMBLE_ANYWHERE is set (for testing, and at a LAN). So a request on stv.tf cannot point
-// the bot at its own network.
+// STVTF_MUMBLE_ANYWHERE is set (for testing, and at a LAN), and never one on the bot's own machine
+// (`Own`). So a request on stv.tf cannot point the bot at its own network or host.
 import dns from "node:dns/promises";
 import net from "node:net";
 
@@ -61,12 +61,15 @@ export function isPublic(ip) {
 /**
  * The address to reach `host` at: its first one, once all its addresses are known to be public
  * (a name can resolve to one public and one private address, and a second lookup can give
- * another). With `anywhere`, any address is allowed (for testing, and at a LAN).
- * @param {string} host @param {{ lookup?: Lookup; anywhere?: boolean }} [o]
+ * another) and none is this machine's (`own`). With `anywhere`, any address is allowed (for
+ * testing, and at a LAN).
+ * @param {string} host @param {{ lookup?: Lookup; anywhere?: boolean; own?: Pick<import("./own.mjs").Own, "has"> }} [o]
  */
-export async function addressOf(host, { lookup = dns.lookup, anywhere = false } = {}) {
+export async function addressOf(host, { lookup = dns.lookup, anywhere = false, own } = {}) {
   const all = await lookup(host, { all: true });
   if (!all.length) throw new Error("no address");
-  if (!anywhere && !all.every(a => isPublic(a.address))) throw new Error("private address");
+  if (anywhere) return all[0].address;
+  if (!all.every(a => isPublic(a.address))) throw new Error("private address");
+  for (const a of all) if (await own?.has(a.address)) throw new Error("own address");
   return all[0].address;
 }

@@ -5,7 +5,9 @@
 // pairs with commas or spaces between: a host is sent its own key only); STVTF_VOICE_KEY (the key
 // for every host that has none of its own); STVTF_MUMBLE=0 (it joins no Mumble channels: for a second
 // bot, as only one may answer what stv.tf wants in Mumble); STVTF_MUMBLE_ANYWHERE=1 (a
-// Mumble server may be on this machine or its network: for testing, and at a LAN); STVTF_STATE (a
+// Mumble server may be on this machine or its network: for testing, and at a LAN); STVTF_OWN_HOSTS
+// (this machine's public names or addresses, comma separated: no Mumble server is joined there,
+// nor at an address of its network interfaces); STVTF_STATE (a
 // file that lists the Discord channels the bot is in, so it rejoins them after a restart; without
 // it, it rejoins none); STVTF_MUMBLE_STATE (a file that lists the Mumble channels it was sent out
 // of or could not join, so it stays out of them after a restart; without it, it rejoins them);
@@ -13,7 +15,14 @@
 import { identitiesOf } from "./mumble/certs.mjs";
 import { isHost, originOf } from "./stvtf/match.mjs";
 
-/** @typedef {{ hosts: string[]; keys: import("./stvtf/match.mjs").Keys; token: string | null; mumble: boolean; anywhere: boolean; state: string | null; mumbleState: string | null; certs: import("./mumble/certs.mjs").Identity[] }} Settings */
+/** @typedef {{ hosts: string[]; keys: import("./stvtf/match.mjs").Keys; token: string | null; mumble: boolean; anywhere: boolean; ownHosts: string[]; state: string | null; mumbleState: string | null; certs: import("./mumble/certs.mjs").Identity[] }} Settings */
+
+/** What a setting lists, with commas between. @param {string | undefined} text */
+const listOf = text =>
+  (text ?? "")
+    .split(",")
+    .map(h => h.trim())
+    .filter(Boolean);
 
 /**
  * @param {Record<string, string | undefined>} env
@@ -25,10 +34,7 @@ export function config(env) {
   const mumble = env.STVTF_MUMBLE !== "0";
   if (!env.STVTF_VOICE_KEY && !env.STVTF_BOT_KEYS) throw new Error("set STVTF_VOICE_KEY or STVTF_BOT_KEYS");
   if (!token && !mumble) throw new Error("set DISCORD_TOKEN, or leave Mumble on");
-  const hosts = (env.STVTF_HOSTS ?? "")
-    .split(",")
-    .map(h => h.trim())
-    .filter(Boolean);
+  const hosts = listOf(env.STVTF_HOSTS);
   if (!hosts.length) throw new Error("set STVTF_HOSTS");
   const bad = hosts.find(h => !isHost(h));
   if (bad) throw new Error(`STVTF_HOSTS: ${bad} is no host`);
@@ -45,6 +51,7 @@ export function config(env) {
     token,
     mumble,
     anywhere: env.STVTF_MUMBLE_ANYWHERE === "1",
+    ownHosts: listOf(env.STVTF_OWN_HOSTS),
     state: env.STVTF_STATE || null,
     mumbleState: env.STVTF_MUMBLE_STATE || null,
     certs,

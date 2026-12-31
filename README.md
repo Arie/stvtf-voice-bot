@@ -91,6 +91,7 @@ DISCORD_TOKEN=… STVTF_VOICE_KEY=… STVTF_HOSTS=your.host npm start
 | `STVTF_MUMBLE_CERTS` | the certificates it signs in to Mumble servers by: base64 of the certificates and then their keys (PEM), in the same order; without, it signs in by none |
 | `STVTF_MUMBLE` | `0` keeps it out of Mumble: for every bot but one, as each bot with Mumble on joins every channel stv.tf wants |
 | `STVTF_MUMBLE_ANYWHERE` | `1` lets it join a Mumble server on this machine or its network: for trying out, and at a LAN. stv.tf refuses such servers too, until it is started with the same setting |
+| `STVTF_OWN_HOSTS` | the public names or addresses of the machine it runs on, comma separated: it joins no Mumble server at their addresses (looked up when a server is joined, and kept 5 minutes), nor at those of its own network interfaces. In a container or behind NAT the interfaces do not have the public address, so name it here |
 
 Node 26 or later. Without a key for each host or the hosts, or with a token Discord refuses, it says so and
 exits. Stopped (`SIGINT`, `SIGTERM`), it leaves its channels, posts what it still holds, and exits
@@ -120,8 +121,11 @@ time, under that one's name (`stv.tf`; a second bot on the same server at once b
 certificates in. More bots on a server than certificates, and the rest sign in by none.
 Speakers are known by their certificate, or without one by who they are on that server, and put
 on players on the match's page. Whatever length of packet they send (10 to 60 ms) is regrouped
-into 20 ms without decoding. The server must be out on the internet, unless
-`STVTF_MUMBLE_ANYWHERE` is set. When the connection is lost (the server restarts, the network
+into 20 ms without decoding. The server must be out on the internet and not on the bot's own
+machine (`STVTF_OWN_HOSTS`), unless `STVTF_MUMBLE_ANYWHERE` is set. When no connection can be
+made the page says `Could not join: unreachable`, whatever went wrong (refused, no answer, no
+Mumble server there): which it was is in the bot's log only, so the bot cannot be used to find
+open ports. What a Mumble server itself answers (a wrong password, no such channel) is shown. When the connection is lost (the server restarts, the network
 fails) the bot joins again: after 2 s, then longer each time, for some 8 minutes. Kicked or
 moved, or gone from a server that sent too much voice, it stays out until it is asked in again
 on the page; also after a restart, with `STVTF_MUMBLE_STATE`.

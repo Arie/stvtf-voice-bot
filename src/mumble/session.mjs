@@ -7,7 +7,7 @@ import { Forwarder } from "../stvtf/forward.mjs";
 import { logOf } from "../log.mjs";
 import { STATE } from "../stvtf/status.mjs";
 import { PAGE } from "./certs.mjs";
-import { MumbleClient, voiceId } from "./client.mjs";
+import { BAD_REPLY, MumbleClient, voiceId } from "./client.mjs";
 import { addressOf } from "./address.mjs";
 import { channelOf, nameOf } from "./job.mjs";
 import { Repacker20ms } from "./repack.mjs";
@@ -29,7 +29,7 @@ const IN_USE = 5,
   ANOTHERS = 3;
 /** @typedef {(state: import("../stvtf/status.mjs").State, text: string, people?: { id: string; name: string }[]) => void} OnStatus */
 /**
- * @typedef {{ key: string; anywhere?: boolean; name?: string; identities?: import("./certs.mjs").Identities; lookup?: import("./address.mjs").Lookup; connect?: () => import("node:stream").Duplex;
+ * @typedef {{ key: string; anywhere?: boolean; own?: Pick<import("./own.mjs").Own, "has">; name?: string; identities?: import("./certs.mjs").Identities; lookup?: import("./address.mjs").Lookup; connect?: () => import("node:stream").Duplex;
  *   fetch?: typeof fetch; pause?: (ms: number) => Promise<void>; wait?: (ms: number, signal: AbortSignal) => Promise<void>;
  *   print?: (line: string) => void }} Options
  *   `lookup`, `connect`, `fetch`, `pause`, `wait` and `print` are for tests.
@@ -151,7 +151,7 @@ class MumbleSession {
     const { job } = this;
     this.identity = null;
     try {
-      this.address = await addressOf(job.host, { lookup: this.o.lookup, anywhere: this.o.anywhere });
+      this.address = await addressOf(job.host, { lookup: this.o.lookup, anywhere: this.o.anywhere, own: this.o.own });
       // Keyed by address, so a server reached under two names counts as one.
       this.identity = this.o.identities?.take(`${this.address}:${job.port}`) ?? null;
       const client = await this.#join();
@@ -191,7 +191,12 @@ class MumbleSession {
     this.gone = true;
     void this.forwarder.stop();
     // If it was told to leave it reports nothing: another session may have taken its place by now.
-    if (!this.closing) this.onStatus(STATE.failed, `Could not join: ${e.message}`, []);
+    if (this.closing) return false;
+    // How a connection failed (refused, timed out, closed, no Mumble server there) is for the log
+    // only: told to the page, the bot would say which ports are open on any host.
+    const unreachable = e.lost || e.message === BAD_REPLY;
+    if (unreachable) this.logStatus(`Could not join: ${e.message}`);
+    this.onStatus(STATE.failed, `Could not join: ${unreachable ? "unreachable" : e.message}`, []);
     return false;
   }
 

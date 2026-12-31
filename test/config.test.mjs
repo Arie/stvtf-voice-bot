@@ -14,11 +14,16 @@ test("the hosts as said; a Mumble server anywhere only when said so", () => {
     token: "t",
     mumble: true,
     anywhere: false,
+    ownHosts: [],
     state: null,
     mumbleState: null,
     certs: [],
   });
   assert.equal(config({ ...env, STVTF_MUMBLE_ANYWHERE: "1" }).anywhere, true);
+  assert.deepEqual(config({ ...env, STVTF_OWN_HOSTS: "bot.example, 203.0.113.9," }).ownHosts, [
+    "bot.example",
+    "203.0.113.9",
+  ]);
   assert.equal(config({ ...env, STVTF_STATE: "/data/discord.json" }).state, "/data/discord.json");
   assert.equal(config({ ...env, STVTF_MUMBLE_STATE: "/data/mumble.json" }).mumbleState, "/data/mumble.json");
 });
