@@ -6,6 +6,7 @@ import { join } from "node:path";
 import { MessageFlags } from "discord.js";
 import { joinCommand, rejoin } from "../src/discord/join.mjs";
 import { Kept } from "../src/discord/kept.mjs";
+import { OptOuts } from "../src/optout.mjs";
 import { stand, tick } from "./stand.mjs";
 
 /** What the bot said, and where. @typedef {[string, { content: string; allowedMentions?: { parse: string[] }; flags?: number } | undefined]} Said */
@@ -45,6 +46,7 @@ function world({ deferReply = async () => {}, unlinked = async () => ["arie"] } 
     sessions: new Map(),
     joining: new Set(),
     kept: new Kept(null),
+    optouts: new OptOuts(null),
     whoFor: () => stand({}),
     makeSession: c =>
       (made = {
@@ -65,7 +67,7 @@ test("it says it is recording before it knows who is not linked, then says that"
   const w = world({ unlinked: () => new Promise(r => (known = r)) });
   const joined = joinCommand(w.i, w.o);
   await tick();
-  assert.match(w.said.find(s => s[0] === "edit")?.[1]?.content ?? "", /Recording/);
+  assert.match(w.said.find(s => s[0] === "edit")?.[1]?.content ?? "", /Recording.*`\/stv optout` to opt out/);
   known(["arie"]);
   await joined;
   assert.match(JSON.stringify(w.said.at(-1)), /Not linked: arie/);

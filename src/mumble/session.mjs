@@ -4,12 +4,14 @@
 import { setTimeout as sleep } from "node:timers/promises";
 import { Forwarder } from "../stvtf/forward.mjs";
 import { logOf } from "../log.mjs";
+import { OptOuts } from "../optout.mjs";
 import { STATE } from "../stvtf/status.mjs";
 import { PAGE } from "./certs.mjs";
 import { MumbleClient, voiceId } from "./client.mjs";
 import { addressOf } from "./address.mjs";
 import { channelOf, nameOf } from "./job.mjs";
 import { Repacker20ms } from "./repack.mjs";
+import { Requests } from "./requests.mjs";
 
 // How often what waits is sent, and how often the page is told who is in the channel.
 const FLUSH_MS = 100,
@@ -25,8 +27,10 @@ const IN_USE = 5,
 /** @typedef {(state: import("../stvtf/status.mjs").State, text: string, people?: { id: string; name: string }[]) => void} OnStatus */
 /**
  * @typedef {{ key: string; anywhere?: boolean; name?: string; identities?: import("./certs.mjs").Identities; lookup?: import("./address.mjs").Lookup; connect?: () => import("node:stream").Duplex;
+ *   optouts?: import("../optout.mjs").OptOuts; forget?: (id: string) => Promise<boolean>;
  *   fetch?: typeof fetch; pause?: (ms: number) => Promise<void>; wait?: (ms: number, signal: AbortSignal) => Promise<void>;
  *   print?: (line: string) => void }} Options
+ *   `optouts`: those who asked not to be recorded; `forget` asks stv.tf to forget someone.
  *   `lookup`, `connect`, `fetch`, `pause`, `wait` and `print` are for tests.
  */
 
@@ -70,6 +74,9 @@ class MumbleSession {
       onStatus(state, text, people);
     };
     this.logAnswer = logOf(where, o.print);
+    /** Those who asked not to be recorded. */
+    this.optouts = o.optouts ?? new OptOuts(null);
+    this.requests = new Requests({ optouts: this.optouts, forget: o.forget ?? (async () => false) });
     this.forwarder = new Forwarder({
       url: job.voice,
       key: o.key,
@@ -122,9 +129,23 @@ class MumbleSession {
     return voiceId(this.job.host, p);
   }
 
+  /** Whether someone asked not to be recorded: nothing of theirs is passed on. @param {import("./server-state.mjs").Person | undefined} p */
+  #quiet(p) {
+    return !p || p.quiet === true || this.optouts.has(this.#idOf(p));
+  }
+
+  /** A message to the bot or its channel: someone opts out or back in, or has stv.tf forget them. @param {import("./server-state.mjs").Person | undefined} from @param {string} text */
+  async #asked(from, text) {
+    if (!from || !this.client?.inChannel || from.session === this.client.session) return;
+    const answer = await this.requests.take(text, from, this.#idOf(from));
+    if (answer === null || this.gone || !this.client?.inChannel) return;
+    this.client.tell(from.session, answer);
+    this.#reportStatus();
+  }
+
   /** Tells stv.tf the status and who is in the channel. */
   #reportStatus() {
-    const there = this.client?.people() ?? [];
+    const there = (this.client?.people() ?? []).filter(p => !this.#quiet(p));
     this.onStatus(
       STATE.in,
       `${this.job.channel} · ${there.length}`,
@@ -166,7 +187,7 @@ class MumbleSession {
     // Lost again already: `#again` is on it.
     if (client.gone) return;
     if (this.identity) client.describe(`stv.tf voice bot · ${PAGE}`);
-    client.say(`Recording for ${job.page} (${job.delay ? `delay ${job.delay} s` : "live"})`);
+    client.say(`Recording for ${job.page} (${job.delay ? `delay ${job.delay} s` : "live"}) · opt out: !optout`);
     this.#reportStatus();
     this.timers.push(
       setInterval(() => this.forwarder.flush(), FLUSH_MS),
@@ -245,6 +266,7 @@ class MumbleSession {
       channel: job.channel,
       connect: this.o.connect,
       onVoice: v => this.#voice(v),
+      onText: (from, text) => void this.#asked(from, text),
       onGone: (why, lost) => {
         // Only for a client that was in the channel: a failed join is reported by #start.
         if (this.gone || !c.inChannel) return;
@@ -262,7 +284,7 @@ class MumbleSession {
   /** @param {{ session: number; name: string; id: string; opus: Buffer; last: boolean }} v */
   #voice(v) {
     // What comes once told to leave is not passed on.
-    if (this.gone) return;
+    if (this.gone || this.#quiet(this.client?.server.users.get(v.session))) return;
     let packer = this.packers.get(v.session);
     if (!packer) this.packers.set(v.session, (packer = new Repacker20ms()));
     const who = { steamid: null, id: this.#idOf(v), name: v.name };

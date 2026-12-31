@@ -6,7 +6,7 @@ import { named, noMentions, plain, reply } from "./messages.mjs";
 /**
  * @typedef {{
  *   join: () => Promise<void>; leave: (why: string) => Promise<unknown> | void; unlinked: () => Promise<string[]>;
- *   hasPeople?: () => boolean;
+ *   hasPeople?: () => boolean; changed?: (id: string) => void;
  * }} Joined
  */
 
@@ -15,10 +15,12 @@ import { named, noMentions, plain, reply } from "./messages.mjs";
  * @param {{
  *   hosts: string[]; key: string; nick: string; defaultDelay: number;
  *   sessions: Map<string, Joined>; joining: Set<string>; kept: import("./kept.mjs").Kept;
+ *   optouts: import("../optout.mjs").OptOuts; fetch?: typeof fetch;
  *   whoFor: (url: string) => import("./who.mjs").Who;
  *   makeSession: (o: ConstructorParameters<typeof import("./session.mjs").DiscordSession>[0]) => Joined;
  * }} o `sessions`: the bot's session in each server; `joining`: servers where a join is in
- *   progress; `kept`: the channels it rejoins after a restart.
+ *   progress; `kept`: the channels it rejoins after a restart; `optouts`: those who asked not
+ *   to be recorded; `fetch` is for tests.
  */
 export async function joinCommand(i, o) {
   const { sessions, joining } = o;
@@ -56,6 +58,7 @@ async function enter(o, guild, voice, match, delay) {
     delay,
     key: o.key,
     who: o.whoFor(match.whoUrl),
+    optouts: o.optouts,
     onGone: why => {
       // Only a session that got in says it left. A failed join is reported by the caller.
       if (o.sessions.get(guild.id) !== session) return;
@@ -118,7 +121,9 @@ async function joinAndAnnounce(i, o, voice, match, delay) {
   // Announced at once, because it is recording already. Who is not linked follows: that takes a
   // request per person.
   await i.editReply(
-    noMentions(`🔴 **Recording** for ${match.page} (${delay ? `delay ${delay} s` : "live"}). \`/stv leave\` to stop.`),
+    noMentions(
+      `🔴 **Recording** for ${match.page} (${delay ? `delay ${delay} s` : "live"}). \`/stv leave\` to stop, \`/stv optout\` to opt out.`,
+    ),
   );
   const unlinked = await session.unlinked();
   if (unlinked.length) await i.followUp(named(`Not linked: ${unlinked.map(plain).join(", ")} (\`/stv link\`)`));

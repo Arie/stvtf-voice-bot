@@ -33,7 +33,10 @@ export const command = new SlashCommandBuilder()
       .setDescription("Change tv_delay")
       .addNumberOption(o => delayOption(o).setRequired(true)),
   )
-  .addSubcommand(s => s.setName("link").setDescription("Link your Steam account"));
+  .addSubcommand(s => s.setName("link").setDescription("Link your Steam account"))
+  .addSubcommand(s => s.setName("unlink").setDescription("Unlink your Steam account"))
+  .addSubcommand(s => s.setName("optout").setDescription("Don't record me"))
+  .addSubcommand(s => s.setName("optin").setDescription("Record me again"));
 
 /**
  * @param {string | null | undefined} callerChannel The voice channel the caller is in.

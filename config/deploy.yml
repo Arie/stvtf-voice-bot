@@ -37,6 +37,8 @@ env:
     # The file listing the Mumble channels the bot was sent out of or could not join, so it stays
     # out of them after a restart.
     STVTF_MUMBLE_STATE: /data/mumble.json
+    # The file listing those who asked not to be recorded.
+    STVTF_OPTOUT: /data/optout.json
     # Errors are reported to Sentry (SENTRY_DSN), with KAMAL_VERSION as the release.
     SENTRY_ENVIRONMENT: production
   secret:

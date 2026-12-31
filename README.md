@@ -22,6 +22,17 @@ chat. While it is there, this goes to the stv.tf the match is on:
 - **Steam links**: each Discord user's id is asked of stv.tf, for the Steam account they linked
   there (`/stv link`).
 
+Not of someone who opted out (`/stv optout`; in Mumble a message `!optout` to the bot or its
+channel): none of their voice is passed on, and neither their id nor their name, not to ask for
+their Steam link either. It holds from then on (what they said before is with stv.tf already), in
+every server and every match, until they opt back in (`optin`): "do not record me" is about the
+person, not about one server. In Mumble they are known again by their certificate, or by their
+registration on that server; someone with neither is opted out until they disconnect.
+
+`/stv unlink` (in Mumble `!unlink`) has stv.tf forget them: the Steam account they linked, and
+who they were said to be in matches before, in every region. It does not opt them out, and does
+not take their voice out of demos already recorded.
+
 While stv.tf is away or restarting, or the match's stream is not there yet, a post goes again each
 second, saying how long it has waited, so it still comes out at its moment, and under the same
 `id`, for stv.tf to tell a post it already took. What has waited longer than the delay (5 s at
@@ -38,6 +49,9 @@ The bot keeps no voice. This it does keep:
 - **With `STVTF_MUMBLE_STATE`**: which Mumble channels it was sent out of or could not join (the
   stv.tf host, the match's id and which of its channels), until they are asked for anew or the
   match is over.
+- **With `STVTF_OPTOUT`**: who opted out (Discord user ids; for Mumble the certificate's hash, or
+  the server and the id registered there), until they opt back in. 100,000 at most; from one
+  Mumble channel no more than 64 are kept, as its server could ask in any number of names.
 
 It leaves when told to, when it is moved, when the match ends or its invite is refused; in Discord
 also when the channel is empty. A Discord voice connection that drops has 5 s to come back.
@@ -55,6 +69,9 @@ whoever gave it. Not what was said, nor what the bot prints.
 | `/stv delay delay:<seconds>` | changes the delay as it goes; only those in the voice channel, and it is said there |
 | `/stv leave` | leaves (only for those in the voice channel); it also leaves when the channel is empty or the match is gone |
 | `/stv link` | where to link your Steam account (the one on your Discord profile), so your voice is your player's |
+| `/stv unlink` | stv.tf forgets your Steam account and who you were said to be; for yourself, anywhere |
+| `/stv optout` | the bot no longer records you, in any server; for yourself, anywhere |
+| `/stv optin` | it records you again |
 
 Voice only comes into a match with its invite: stv.tf gives the `/stv join` command to whoever
 started the match and to casters (the match's or room's page, the 🔊 list), to paste here or to
@@ -77,9 +94,10 @@ DISCORD_TOKEN=… STVTF_VOICE_KEY=… STVTF_HOSTS=your.host npm start
 |---|---|
 | `DISCORD_TOKEN` | the bot's token, from its Discord application; without, it is in Mumble only and never signs in to Discord |
 | `STVTF_VOICE_KEY` | the key the stv.tf servers were started with; required |
-| `STVTF_HOSTS` | the only hosts voice and the key are ever sent to, comma separated; required. Over https; plain http only to one named with it (`http://192.168.1.10:8080`, at a LAN) and to `localhost`. The first is where people link Steam and where the bot asks who they are, for matches on any of them: only it needs the Discord application; all share the voice key |
+| `STVTF_HOSTS` | the only hosts voice and the key are ever sent to, comma separated; required. Over https; plain http only to one named with it (`http://192.168.1.10:8080`, at a LAN) and to `localhost`. The first is where people link Steam and where the bot asks who they are, for matches on any of them, and where it has someone forgotten (`/stv unlink`), so it must be the one that holds the list of who is who (the one without `STVTF_VOICE_HOME`): only it needs the Discord application; all share the voice key |
 | `STVTF_STATE` | a file to keep the Discord channels it is in, to go back into them when it starts; without, it goes back into none |
 | `STVTF_MUMBLE_STATE` | a file to keep the Mumble channels it was kicked or moved out of or could not join, to stay out of them when it starts; without, it goes back into those too |
+| `STVTF_OPTOUT` | a file to keep who opted out; without, they are recorded again once it restarts. Each bot keeps its own: who opted out with one is not opted out with a second |
 | `SENTRY_DSN` | where errors are told (a Sentry project); without, nowhere. `SENTRY_RELEASE` and `SENTRY_ENVIRONMENT` say which version and where |
 | `STVTF_MUMBLE_CERTS` | the certificates it signs in to Mumble servers by: base64 of the certificates and then their keys (PEM), in the same order; without, it signs in by none |
 | `STVTF_MUMBLE` | `0` keeps it out of Mumble: for every bot but one, as each bot with Mumble on joins every channel stv.tf wants |
@@ -105,7 +123,9 @@ Before each commit, the quick ones (all but the audit), once enabled with
 
 Teams on Mumble need no command: on the match's page on stv.tf, whoever started it (or a caster)
 gives the server's address, its password and the channel, and the bot joins there at once, marked
-as recording (Mumble's own sign), and says so in the channel. It works with any server it can
+as recording (Mumble's own sign), and says so in the channel, with how to opt out. A message to
+it or to its channel that is `!optout`, `!optin` or `!unlink` (the `!` may be left out) is taken
+as in Discord, and answered to the sender alone. It works with any server it can
 reach with a password. With certificates (`STVTF_MUMBLE_CERTS`) it signs in by one, the same each
 time, under that one's name (`stv.tf`; a second bot on the same server at once by the second,
 `stv.tf-2`, and so on): a server's admins know it again by its fingerprint, listed at
@@ -154,3 +174,7 @@ not heard. It goes back into each when it starts. Discord's are kept in `STVTF_S
 and forgets one it cannot go back into. Mumble's are asked of stv.tf: it says there that it
 leaves and, back, that it records. Those it was kicked or moved out of, or could not join, are
 kept in `STVTF_MUMBLE_STATE` (`/data/mumble.json`): it stays out of them until asked in anew.
+Who opted out is kept in `STVTF_OPTOUT` (`/data/optout.json`).
+
+The `/stv` command is set at Discord anew each time the bot starts, so a deploy that adds a
+subcommand makes it known there; a Discord client may show the old list until it is restarted.

@@ -45,6 +45,11 @@ export class Who {
     return steamid;
   }
 
+  /** They unlinked: their account is known no longer. @param {string} discord */
+  forget(discord) {
+    this.known.delete(discord);
+  }
+
   /** What is known of `discord` now, without asking. @param {string} discord */
   peek(discord) {
     return this.known.get(discord)?.steamid ?? null;

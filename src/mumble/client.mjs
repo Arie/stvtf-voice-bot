@@ -240,6 +240,11 @@ export class MumbleClient {
     this.#send("TextMessage", { channel_id: [this.channel], message: escapeHtml(text) });
   }
 
+  /** Says `text` to the user `session` alone. @param {number} session @param {string} text */
+  tell(session, text) {
+    this.#send("TextMessage", { session: [session], message: escapeHtml(text) });
+  }
+
   /** Sets its comment. @param {string} text */
   describe(text) {
     this.#send("UserState", { session: this.session, comment: text });
