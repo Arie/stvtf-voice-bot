@@ -14,7 +14,7 @@ chat. While it is there, this goes to the stv.tf the match is on:
 
 - **Voice**: every speaker's audio, as it is said. Anyone watching the match on stv.tf hears it
   (as late as the match itself), and it is written into the match's demo, which anyone with the
-  match's page can download for two weeks.
+  match's page can download for 30 days.
 - **Who is there**: the id and display name of everyone in the channel, speaking or not (Discord
   user ids; in Mumble the name and the certificate's hash, or without one the id on that server),
   so whoever runs the match can say which player each is. stv.tf remembers that from one match to
