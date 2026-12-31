@@ -25,7 +25,13 @@ chat. While it is there, this goes to the stv.tf the match is on:
 While stv.tf is away or restarting, or the match's stream is not there yet, a post goes again each
 second, saying how long it has waited, so it still comes out at its moment, and under the same
 `id`, for stv.tf to tell a post it already took. What has waited longer than the delay (5 s at
-least) is dropped, and the oldest of more than 10 minutes of speech waiting in one channel.
+least) is dropped, and the oldest of more than 8 MB waiting in one channel (some 10 minutes of
+speech).
+
+No more is passed on than people can say: from each speaker a second of sound a second (5 s at
+once, for what a slow connection delivers late), from a channel as much as 16 talking at once,
+and no packet larger than stv.tf takes (1500 bytes for 20 ms). The rest is dropped. A channel
+that keeps sending too much (over 1000 packets dropped in 10 s) is left, as when kicked.
 
 The bot keeps no voice. This it does keep:
 
@@ -39,8 +45,8 @@ The bot keeps no voice. This it does keep:
   stv.tf host, the match's id and which of its channels), until they are asked for anew or the
   match is over.
 
-It leaves when told to, when it is moved, when the match ends or its invite is refused; in Discord
-also when the channel is empty. A Discord voice connection that drops has 5 s to come back.
+It leaves when told to, when it is moved, when the match ends or its invite is refused, or when
+a channel keeps sending more voice than people say; in Discord also when the channel is empty. A Discord voice connection that drops has 5 s to come back.
 
 What goes wrong in the bot is told to Sentry when `SENTRY_DSN` is set: the error and its stack,
 the name of the machine it runs on, the addresses of its last requests to stv.tf (they name
@@ -117,8 +123,8 @@ on players on the match's page. Whatever length of packet they send (10 to 60 ms
 into 20 ms without decoding. The server must be out on the internet, unless
 `STVTF_MUMBLE_ANYWHERE` is set. When the connection is lost (the server restarts, the network
 fails) the bot joins again: after 2 s, then longer each time, for some 8 minutes. Kicked or
-moved, it stays out until it is asked in again on the page; also after a restart, with
-`STVTF_MUMBLE_STATE`.
+moved, or gone from a server that sent too much voice, it stays out until it is asked in again
+on the page; also after a restart, with `STVTF_MUMBLE_STATE`.
 
 ## At a LAN
 

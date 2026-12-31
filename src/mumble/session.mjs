@@ -2,6 +2,7 @@
 // of 20 ms and passed to stv.tf. Each speaker is identified by their certificate, or else by their
 // registration on that server, so the match's page can assign them to a player and keep them there.
 import { setTimeout as sleep } from "node:timers/promises";
+import { Caps, MAX_FRAME_BYTES } from "../stvtf/caps.mjs";
 import { Forwarder } from "../stvtf/forward.mjs";
 import { logOf } from "../log.mjs";
 import { STATE } from "../stvtf/status.mjs";
@@ -19,6 +20,10 @@ const FLUSH_MS = 100,
 const RETRY_MS = 2000,
   RETRY_MAX_MS = 30_000,
   RETRIES = 20;
+// A packet holds up to 60 ms: three of the 20 ms it is regrouped into. And the most speakers
+// whose packets are being regrouped.
+const MAX_PACKET_BYTES = 3 * MAX_FRAME_BYTES,
+  MAX_PACKERS = 256;
 // Mumble's Reject.UsernameInUse, and WrongUserPW (the name is registered to another).
 const IN_USE = 5,
   ANOTHERS = 3;
@@ -51,6 +56,8 @@ class MumbleSession {
   leaving = new AbortController();
   /** @type {Map<number, Repacker20ms>} By the speaker's session on the server. */
   packers = new Map();
+  /** How much voice the server may send. */
+  caps = new Caps({ maxBytes: MAX_PACKET_BYTES });
   /** @type {string | undefined} */
   address;
   /** @type {ReturnType<import("./certs.mjs").Identities["take"]>} Its certificate, if any. */
@@ -198,6 +205,7 @@ class MumbleSession {
     void this.forwarder.flush();
     // The speakers' sessions on the server are new ones after this.
     this.packers.clear();
+    this.caps = new Caps({ maxBytes: MAX_PACKET_BYTES });
     this.logStatus(`Lost: ${why}`);
     this.onStatus(STATE.connecting, "connecting", []);
     const wait =
@@ -259,12 +267,26 @@ class MumbleSession {
     return c;
   }
 
+  /** The server keeps sending more voice than people can say: out, and it stays out as when kicked. */
+  #flooded() {
+    this.gone = true;
+    this.#stopTimers();
+    void this.forwarder.stop();
+    this.onStatus(STATE.left, "Left: too much voice", []);
+    void this.client?.leave("too much voice");
+  }
+
   /** @param {{ session: number; name: string; id: string; opus: Buffer; last: boolean }} v */
   #voice(v) {
     // What comes once told to leave is not passed on.
     if (this.gone) return;
+    if (!this.caps.admit(v.session, v.opus)) return void (this.caps.flooded && this.#flooded());
     let packer = this.packers.get(v.session);
-    if (!packer) this.packers.set(v.session, (packer = new Repacker20ms()));
+    if (!packer) {
+      // Too many to keep: all begin anew, short of a packet each at most.
+      if (this.packers.size >= MAX_PACKERS) this.packers.clear();
+      this.packers.set(v.session, (packer = new Repacker20ms()));
+    }
     const who = { steamid: null, id: this.#idOf(v), name: v.name };
     for (const opus of [...packer.push(v.opus), ...(v.last ? packer.flush() : [])]) this.forwarder.add(who, opus);
   }

@@ -5,9 +5,11 @@
 // under the same `id`: the site may have taken it though its answer never came.
 // Each post says how long it waited, so stv.tf can place it at the tick when it was said. What
 // waited longer than the delay (and at least 5 s) is dropped, as is the oldest of more than
-// MAX_WAITING_FRAMES. A post refused for another reason (too many speakers, malformed) is dropped.
+// MAX_WAITING_BYTES, and a frame larger than stv.tf takes. A post refused for another reason (too
+// many speakers, malformed) is dropped.
 import { randomBytes } from "node:crypto";
 import { discard } from "../http.mjs";
+import { MAX_FRAME_BYTES } from "./caps.mjs";
 import { REFUSED } from "./status.mjs";
 
 // `id` identifies the speaker in the channel: a Discord user id, or a Mumble id. It is sent as
@@ -15,18 +17,19 @@ import { REFUSED } from "./status.mjs";
 /** @typedef {{ steamid: string | null; id: string; name: string }} Speaker */
 
 // A speaker's frames waiting to be posted, since `at` (ms). The last of them came at `until`.
-// `id`: which post it is, once it was posted: from then on no frames are added to it.
-/** @typedef {{ speaker: Speaker; frames: string[]; at: number; until: number; id?: string }} Waiting */
+// `id`: which post it is, once it was posted: from then on no frames are added to it. `size`:
+// its frames' length in all, as base64.
+/** @typedef {{ speaker: Speaker; frames: string[]; at: number; until: number; size: number; id?: string }} Waiting */
 
 // BATCH: frames in a post normally. MAX_POST: the most frames in a post when posts are slow;
 // a speaker's waiting frames then go as one post, as long as no silence in it is longer than
-// TOGETHER_MS. MAX_WAITING_FRAMES: the most frames waiting, of all speakers, before the oldest
-// are dropped (10 minutes of speech: six people talking through a delay of 90 s is less; it
-// bounds memory). POST_MS: how long a post may take.
+// TOGETHER_MS. MAX_WAITING_BYTES: the most that waits, of all speakers, as base64, before the
+// oldest is dropped (8 MB, some 10 minutes of speech: six people talking through a delay of 90 s
+// is less; it bounds memory, whatever the size of the frames). POST_MS: how long a post may take.
 const BATCH = 5,
   MAX_POST = 30,
   TOGETHER_MS = 200,
-  MAX_WAITING_FRAMES = 30_000,
+  MAX_WAITING_BYTES = 8 << 20,
   POST_MS = 3000;
 // How long a failed post waits before it is retried; and how long a post is kept at least,
 // even with a shorter delay (commentary has a delay of 0).
@@ -73,7 +76,8 @@ export class Forwarder {
 
   /** @param {Speaker} speaker @param {Buffer} opus */
   add(speaker, opus) {
-    if (this.stopped) return;
+    // One that stv.tf would refuse, and its whole post with it.
+    if (this.stopped || opus.length > MAX_FRAME_BYTES) return;
     let b = this.batches.get(speaker.id);
     if (!b) this.batches.set(speaker.id, (b = { speaker, frames: [] }));
     b.speaker = speaker;
@@ -97,10 +101,12 @@ export class Forwarder {
     const now = this.now();
     const last = this.waiting.findLast(w => w.speaker.id === id);
     const room = last && now - last.until <= TOGETHER_MS && last.frames.length + b.frames.length <= MAX_POST;
+    const size = b.frames.reduce((n, f) => n + f.length, 0);
     if (this.inFlight && last && room && !last.id) {
       last.frames.push(...b.frames);
       last.until = now;
-    } else this.waiting.push({ ...b, at: now, until: now });
+      last.size += size;
+    } else this.waiting.push({ ...b, at: now, until: now, size });
     this.#prune(now);
     if (this.draining) return;
     this.draining = true;
@@ -118,10 +124,8 @@ export class Forwarder {
   #prune(now) {
     const { waiting } = this;
     while (waiting.length && now - waiting[0].at > this.#keptMs()) waiting.shift();
-    // Counted only when there are enough posts to be over it.
-    if (waiting.length * MAX_POST <= MAX_WAITING_FRAMES) return;
-    let frames = waiting.reduce((n, w) => n + w.frames.length, 0);
-    while (frames > MAX_WAITING_FRAMES) frames -= waiting.shift()?.frames.length ?? frames;
+    let size = waiting.reduce((n, w) => n + w.size, 0);
+    while (size > MAX_WAITING_BYTES) size -= waiting.shift()?.size ?? size;
   }
 
   /** One post at a time until nothing waits. */

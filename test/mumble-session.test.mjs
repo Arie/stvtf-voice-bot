@@ -306,3 +306,34 @@ test("a name that does not resolve for a moment is tried again; an address it ma
   assert.equal(w.statuses.at(-1), "Could not join: private address");
   assert.equal(w.servers.length, 2);
 });
+
+/** A voice packet from session 9 holding `opus`, as the server tunnels it. @param {Buffer} opus */
+const voiceOf = opus => Buffer.concat([Buffer.from([0x80, 9, 0, 0x80 | (opus.length >> 8), opus.length & 255]), opus]);
+
+test("a packet larger than voice is, is not passed on", async () => {
+  const w = await joined();
+  // 60 ms in one packet may be three frames' size; more is nobody's voice.
+  w.server().send("UDPTunnel", voiceOf(Buffer.alloc(4501, 0x78)));
+  w.server().send("UDPTunnel", voiceOf(Buffer.alloc(1400, 0x78)));
+  // A single frame that cannot be cut and is larger than stv.tf takes.
+  w.server().send("UDPTunnel", voiceOf(Buffer.alloc(1501, 0x78)));
+  for (let n = 0; n < 5; n++) await tick();
+  await w.s.leave("done");
+  assert.deepEqual(
+    w.posts.flatMap(p => p.frames).map(f => Buffer.from(f, "base64").length),
+    [1400],
+  );
+});
+
+test("a server that keeps sending more voice than people say is left, and stays left", async () => {
+  const w = await joined();
+  // No time passes: 5 s of it is a burst, the rest is too much.
+  for (let n = 0; n < 2000; n++) w.server().send("UDPTunnel", voiceOf(Buffer.from([0x78, n & 255])));
+  await until(() => w.states.at(-1) === "left");
+  assert.equal(w.statuses.at(-1), "Left: too much voice");
+  await until(() => w.server().closed);
+  for (let n = 0; n < 5; n++) await tick();
+  assert.equal(w.posts.flatMap(p => p.frames).length, 250, "what was within the burst");
+  assert.equal(w.servers.length, 1, "it does not join again");
+  await w.s.leave("done");
+});
