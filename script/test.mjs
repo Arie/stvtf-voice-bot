@@ -29,6 +29,16 @@ const TASKS = {
   "unit-tests": { section: "tests", cmd: "npm test --silent", needs: [NPM] },
   // Fetches the advisory database.
   "npm-audit": { section: "audit", cmd: "npm audit --omit=dev" },
+  // Builds the image and fails on a HIGH or CRITICAL vulnerability that has a fix: in a Debian
+  // package of the base image or a package in node_modules. IMAGE_FRESH=1 pulls the base image and
+  // builds without the cache. Fetches trivy's database.
+  "image-scan": {
+    section: "image",
+    cmd:
+      "docker build --quiet ${IMAGE_FRESH:+--pull --no-cache} -t stvtf-voice-bot:scan . && " +
+      "trivy image --scanners vuln --severity HIGH,CRITICAL --ignore-unfixed --exit-code 1 --quiet " +
+      "--table-mode detailed stvtf-voice-bot:scan",
+  },
 };
 const SECTIONS = [...new Set(Object.values(TASKS).map(t => t.section))];
 

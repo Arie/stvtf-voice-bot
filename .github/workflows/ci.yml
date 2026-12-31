@@ -34,4 +34,10 @@ jobs:
       - uses: ./.github/actions/setup-mise
       - run: mise run lock-check
       - run: npm ci --ignore-scripts
+      # The image scan builds the image, pushes nothing, and scans it. The weekly run is the one
+      # that tells of a fix that came out since the last push: a failure there means the image
+      # wants building again, after Dependabot has moved the base image's digest if the fix is in it.
       - run: script/test -v
+        env:
+          # Pull the base image and build without a cache.
+          IMAGE_FRESH: "1"

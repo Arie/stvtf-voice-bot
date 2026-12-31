@@ -1,4 +1,5 @@
 #!/bin/sh
-# Runs the quick checks before each commit, in parallel: all but npm audit (it fetches the advisory database).
+# Runs the quick checks before each commit, in parallel: all but npm audit (it fetches the advisory
+# database) and the image scan (it builds the image).
 # Enable once per clone with: ln -s ../../.githooks/pre-commit .git/hooks/pre-commit
-exec "$(git rev-parse --show-toplevel)/script/test" --parallel --skip npm-audit
+exec "$(git rev-parse --show-toplevel)/script/test" --parallel --skip npm-audit,image-scan
