@@ -44,6 +44,10 @@ export const tlsOptions = o => ({
   key: o.key,
 });
 
+const ENTITIES = /** @type {Record<string, string>} */ ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" });
+/** `text` as HTML that shows it as written. @param {string} text */
+export const escapeHtml = text => text.replace(/[&<>"]/g, c => ENTITIES[c]);
+
 /** Calls `f` every `ms`, without keeping the process alive. Returns a function that stops it. @param {() => void} f @param {number} ms */
 function repeatUnref(f, ms) {
   const timer = setInterval(f, ms).unref();
@@ -231,9 +235,9 @@ export class MumbleClient {
     return this.server.peopleIn(this.channel, this.session);
   }
 
-  /** Says `text` in the bot's channel. @param {string} text */
+  /** Says `text` in the bot's channel, as plain text: a Mumble message is HTML. @param {string} text */
   say(text) {
-    this.#send("TextMessage", { channel_id: [this.channel], message: text });
+    this.#send("TextMessage", { channel_id: [this.channel], message: escapeHtml(text) });
   }
 
   /** Sets its comment. @param {string} text */

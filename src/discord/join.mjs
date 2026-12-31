@@ -1,7 +1,7 @@
 // `/stv join`: the bot joins the caller's voice channel, for the match named in the link.
 import { ChannelType } from "discord.js";
 import { matchOf } from "../stvtf/match.mjs";
-import { noMentions, reply } from "./messages.mjs";
+import { named, noMentions, plain, reply } from "./messages.mjs";
 
 /**
  * @typedef {{
@@ -65,7 +65,7 @@ async function enter(o, guild, voice, match, delay) {
       o.kept.forget(guild.id);
       return Promise.allSettled([
         guild.members.me?.setNickname(null),
-        voice.type === ChannelType.GuildVoice && voice.send(noMentions(`Left: ${why}`)),
+        voice.type === ChannelType.GuildVoice && voice.send(named(`Left: ${plain(why)}`)),
       ]);
     },
   });
@@ -121,5 +121,5 @@ async function joinAndAnnounce(i, o, voice, match, delay) {
     noMentions(`🔴 **Recording** for ${match.page} (${delay ? `delay ${delay} s` : "live"}). \`/stv leave\` to stop.`),
   );
   const unlinked = await session.unlinked();
-  if (unlinked.length) await i.followUp(noMentions(`Not linked: ${unlinked.join(", ")} (\`/stv link\`)`));
+  if (unlinked.length) await i.followUp(named(`Not linked: ${unlinked.map(plain).join(", ")} (\`/stv link\`)`));
 }

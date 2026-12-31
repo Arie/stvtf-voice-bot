@@ -104,9 +104,14 @@ test("it tells the channel things, and pings so the server keeps it", async () =
   welcomeIn(server);
   await joined;
   client.say("recording");
+  client.say('<a href="https://evil.tld">x</a> & <img src=x>');
   timers.forEach(f => f());
   await tick();
-  assert.deepEqual(server.sent("TextMessage"), [{ channel_id: [5], message: "recording" }]);
+  assert.deepEqual(server.sent("TextMessage"), [
+    { channel_id: [5], message: "recording" },
+    // A Mumble message is HTML: what it says is shown as written.
+    { channel_id: [5], message: "&lt;a href=&quot;https://evil.tld&quot;&gt;x&lt;/a&gt; &amp; &lt;img src=x&gt;" },
+  ]);
   assert.equal(server.sent("Ping").length, 1);
 });
 
