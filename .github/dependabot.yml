@@ -1,9 +1,13 @@
+# cooldown: a release is taken once it is a week old, so one that is pulled back or turns out
+# to be malicious has had time to be found. Security updates do not wait.
 version: 2
 updates:
   - package-ecosystem: github-actions
     directory: /
     schedule:
       interval: weekly
+    cooldown:
+      default-days: 7
     groups:
       actions:
         patterns: ["*"]
@@ -13,6 +17,8 @@ updates:
     directory: /
     schedule:
       interval: weekly
+    cooldown:
+      default-days: 7
     groups:
       runtime:
         dependency-type: production
@@ -26,6 +32,8 @@ updates:
     directory: /
     schedule:
       interval: weekly
+    cooldown:
+      default-days: 7
     # A Node major is updated by hand, and only to an LTS release.
     ignore:
       - dependency-name: node
